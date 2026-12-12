@@ -51,4 +51,3 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/smart_home_test
           AUTH_SECRET: ci-test-auth-secret-minimum-32-characters-long
           APP_ENCRYPTION_KEY: ci-test-encryption-key-minimum-32-characters
-

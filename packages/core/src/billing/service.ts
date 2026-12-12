@@ -256,9 +256,9 @@ export async function submitRenewalInvoice(
 
   const proof =
     input.proofImageData &&
-      (input.proofImageData.startsWith('data:image/png;base64,') ||
-        input.proofImageData.startsWith('data:image/jpeg;base64,') ||
-        input.proofImageData.startsWith('data:image/webp;base64,'))
+    (input.proofImageData.startsWith('data:image/png;base64,') ||
+      input.proofImageData.startsWith('data:image/jpeg;base64,') ||
+      input.proofImageData.startsWith('data:image/webp;base64,'))
       ? input.proofImageData
       : null;
 

@@ -134,17 +134,17 @@ function DashboardShellLayout() {
     ...NAV_GROUPS,
     ...(isSuperadmin
       ? [
-        {
-          title: 'Vendor & SaaS',
-          items: [{ to: '/dashboard/admin/tenants', label: 'Manajemen User', icon: Users }],
-        },
-      ]
+          {
+            title: 'Vendor & SaaS',
+            items: [{ to: '/dashboard/admin/tenants', label: 'Manajemen User', icon: Users }],
+          },
+        ]
       : [
-        {
-          title: 'Langganan',
-          items: [{ to: '/dashboard/billing', label: 'Billing & Paket', icon: CreditCard }],
-        },
-      ]),
+          {
+            title: 'Langganan',
+            items: [{ to: '/dashboard/billing', label: 'Billing & Paket', icon: CreditCard }],
+          },
+        ]),
   ];
 
   return (
@@ -157,8 +157,9 @@ function DashboardShellLayout() {
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-border bg-surface transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
+        className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-border bg-surface transition-transform duration-200 lg:static lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
       >
         <div className="flex h-12 items-center justify-between border-b border-border px-4">
           <Link to="/dashboard" className="flex items-center gap-2">
@@ -193,10 +194,11 @@ function DashboardShellLayout() {
                       key={item.to}
                       to={item.to}
                       onClick={() => setSidebarOpen(false)}
-                      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${active
+                      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                        active
                           ? 'bg-primary/10 text-primary'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                        }`}
+                      }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" />
                       <span>{item.label}</span>
@@ -297,10 +299,11 @@ function DashboardShellLayout() {
                             key={opt.id}
                             type="button"
                             onClick={() => handleThemeChange(opt.id)}
-                            className={`flex flex-col items-center gap-0.5 rounded-md px-1.5 py-1 text-[10px] font-medium ${active
+                            className={`flex flex-col items-center gap-0.5 rounded-md px-1.5 py-1 text-[10px] font-medium ${
+                              active
                                 ? 'bg-primary/15 text-primary'
                                 : 'text-muted-foreground hover:bg-muted'
-                              }`}
+                            }`}
                           >
                             <Icon className="h-3 w-3" />
                             <span>{opt.label}</span>
@@ -326,8 +329,8 @@ function DashboardShellLayout() {
 
         <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
           {!isSuperadmin &&
-            user.subscriptionStatus === 'expiring_soon' &&
-            pathname !== '/dashboard/billing' ? (
+          user.subscriptionStatus === 'expiring_soon' &&
+          pathname !== '/dashboard/billing' ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />

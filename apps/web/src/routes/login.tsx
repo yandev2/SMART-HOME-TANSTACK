@@ -73,9 +73,7 @@ function LoginPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-fg shadow-md">
               <Cpu className="h-5 w-5" />
             </div>
-            <h1 className="mt-3 text-base font-bold tracking-tight text-foreground">
-              Smart Home
-            </h1>
+            <h1 className="mt-3 text-base font-bold tracking-tight text-foreground">Smart Home</h1>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Smart Home SaaS • NodeMCU ESP8266 &amp; Gemini Live
             </p>

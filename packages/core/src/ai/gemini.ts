@@ -155,61 +155,61 @@ function buildSystemInstruction(
     roomSummaries.length === 0
       ? '- (Belum ada ruangan)'
       : roomSummaries
-        .map(
-          (r) =>
-            `- [room_id: ${r.id}] "${r.name}" (${String(r.device_count)} perangkat: ${String(r.devices_on)} ON, ${String(r.devices_off)} OFF${r.device_names.length > 0 ? ` -> ${r.device_names.join(', ')}` : ''})`,
-        )
-        .join('\n');
+          .map(
+            (r) =>
+              `- [room_id: ${r.id}] "${r.name}" (${String(r.device_count)} perangkat: ${String(r.devices_on)} ON, ${String(r.devices_off)} OFF${r.device_names.length > 0 ? ` -> ${r.device_names.join(', ')}` : ''})`,
+          )
+          .join('\n');
 
   const controllerListText =
     controllerSummaries.length === 0
       ? '- (Belum ada NodeMCU terdaftar)'
       : controllerSummaries
-        .map(
-          (c) =>
-            `- [controller_id: ${c.id}] "${c.name}" | Koneksi: ${c.online ? 'Online' : 'Offline'} | Terakhir aktif: ${c.last_seen ? new Date(c.last_seen).toLocaleString('id-ID') : 'Belum pernah'} | Terhubung ${String(c.device_count)} perangkat`,
-        )
-        .join('\n');
+          .map(
+            (c) =>
+              `- [controller_id: ${c.id}] "${c.name}" | Koneksi: ${c.online ? 'Online' : 'Offline'} | Terakhir aktif: ${c.last_seen ? new Date(c.last_seen).toLocaleString('id-ID') : 'Belum pernah'} | Terhubung ${String(c.device_count)} perangkat`,
+          )
+          .join('\n');
 
   const deviceListText =
     devices.length === 0
       ? '- (Belum ada perangkat)'
       : devices
-        .map((d) => {
-          const roomName = d.roomId
-            ? (roomMap.get(d.roomId) ?? 'Tanpa Ruangan')
-            : 'Tanpa Ruangan';
-          const ctrl = d.controllerId ? controllerMap.get(d.controllerId) : undefined;
-          const ctrlStatus = ctrl
-            ? `${ctrl.name} (${isControllerOnline(ctrl.lastSeen) ? 'Online' : 'Offline'})`
-            : 'Mode Simulasi';
-          const aliasInfo = d.aliases.trim() ? `, Alias: "${d.aliases.trim()}"` : '';
-          return `- [device_id: ${d.id}] "${d.name}"${aliasInfo} | Ruang: "${roomName}" | Pin: ${formatGpioLabel(d.gpioPin)} | Status: ${d.isOn ? 'ON' : 'OFF'} | HW: ${ctrlStatus}`;
-        })
-        .join('\n');
+          .map((d) => {
+            const roomName = d.roomId
+              ? (roomMap.get(d.roomId) ?? 'Tanpa Ruangan')
+              : 'Tanpa Ruangan';
+            const ctrl = d.controllerId ? controllerMap.get(d.controllerId) : undefined;
+            const ctrlStatus = ctrl
+              ? `${ctrl.name} (${isControllerOnline(ctrl.lastSeen) ? 'Online' : 'Offline'})`
+              : 'Mode Simulasi';
+            const aliasInfo = d.aliases.trim() ? `, Alias: "${d.aliases.trim()}"` : '';
+            return `- [device_id: ${d.id}] "${d.name}"${aliasInfo} | Ruang: "${roomName}" | Pin: ${formatGpioLabel(d.gpioPin)} | Status: ${d.isOn ? 'ON' : 'OFF'} | HW: ${ctrlStatus}`;
+          })
+          .join('\n');
 
   const presetListText =
     presets.length === 0
       ? '- (Belum ada mode kombinasi / preset)'
       : presets
-        .map((p) => {
-          const roomName = p.roomId
-            ? (roomMap.get(p.roomId) ?? 'Tanpa Ruangan')
-            : 'Tanpa Ruangan';
-          const { targetsOn, targetsOff } = computePresetTargets(p, devices);
-          const onNames =
-            targetsOn.length > 0
-              ? targetsOn.map((d) => d.name).join(', ')
-              : '(tidak ada — matikan semua)';
-          const offNote = p.turnOffOthers
-            ? targetsOff.length > 0
-              ? `Matikan lainnya di ${roomName}: ${targetsOff.map((d) => d.name).join(', ')}`
-              : `Matikan lainnya di ${roomName}`
-            : 'Tidak mematikan perangkat lain';
-          const kwInfo = p.keywords.trim() ? ` | Kata kunci: "${p.keywords.trim()}"` : '';
-          return `- [preset_id: ${p.id}] "${p.name}"${kwInfo} | Ruang: "${roomName}" | Nyalakan: [${onNames}] | ${offNote}`;
-        })
-        .join('\n');
+          .map((p) => {
+            const roomName = p.roomId
+              ? (roomMap.get(p.roomId) ?? 'Tanpa Ruangan')
+              : 'Tanpa Ruangan';
+            const { targetsOn, targetsOff } = computePresetTargets(p, devices);
+            const onNames =
+              targetsOn.length > 0
+                ? targetsOn.map((d) => d.name).join(', ')
+                : '(tidak ada — matikan semua)';
+            const offNote = p.turnOffOthers
+              ? targetsOff.length > 0
+                ? `Matikan lainnya di ${roomName}: ${targetsOff.map((d) => d.name).join(', ')}`
+                : `Matikan lainnya di ${roomName}`
+              : 'Tidak mematikan perangkat lain';
+            const kwInfo = p.keywords.trim() ? ` | Kata kunci: "${p.keywords.trim()}"` : '';
+            return `- [preset_id: ${p.id}] "${p.name}"${kwInfo} | Ruang: "${roomName}" | Nyalakan: [${onNames}] | ${offNote}`;
+          })
+          .join('\n');
 
   const wledMap = new Map(wledDevices.map((w) => [w.id, w.name]));
 
@@ -217,29 +217,29 @@ function buildSystemInstruction(
     wledDevices.length === 0
       ? '- (Belum ada unit WLED / Smart LED WS2812)'
       : wledDevices
-        .map((w) => {
-          const roomName = w.roomId
-            ? (roomMap.get(w.roomId) ?? 'Tanpa Ruangan')
-            : 'Tanpa Ruangan';
-          const hwStatus = isControllerOnline(w.lastSeen) ? 'Online' : 'Offline';
-          const aliasInfo = w.aliases.trim() ? `, Alias: "${w.aliases.trim()}"` : '';
-          const briPct = Math.round((w.brightness / 255) * 100);
-          return `- [wled_id: ${w.id}] "${w.name}"${aliasInfo} | Ruang: "${roomName}" | Status: ${w.isOn ? 'ON' : 'OFF'}, Warna: ${w.colorHex}, Terang: ${String(briPct)}% (${String(w.brightness)}/255), Efek: ${w.effect}, Speed: ${String(w.speed)} | Pin: ${formatWledGpioLabel(w.gpioPin)} (${String(w.ledCount)} LED) | HW: ${hwStatus}`;
-        })
-        .join('\n');
+          .map((w) => {
+            const roomName = w.roomId
+              ? (roomMap.get(w.roomId) ?? 'Tanpa Ruangan')
+              : 'Tanpa Ruangan';
+            const hwStatus = isControllerOnline(w.lastSeen) ? 'Online' : 'Offline';
+            const aliasInfo = w.aliases.trim() ? `, Alias: "${w.aliases.trim()}"` : '';
+            const briPct = Math.round((w.brightness / 255) * 100);
+            return `- [wled_id: ${w.id}] "${w.name}"${aliasInfo} | Ruang: "${roomName}" | Status: ${w.isOn ? 'ON' : 'OFF'}, Warna: ${w.colorHex}, Terang: ${String(briPct)}% (${String(w.brightness)}/255), Efek: ${w.effect}, Speed: ${String(w.speed)} | Pin: ${formatWledGpioLabel(w.gpioPin)} (${String(w.ledCount)} LED) | HW: ${hwStatus}`;
+          })
+          .join('\n');
 
   const wledPresetListText =
     wledPresets.length === 0
       ? '- (Belum ada preset WLED)'
       : wledPresets
-        .map((wp) => {
-          const scopeName = wp.wledDeviceId
-            ? (wledMap.get(wp.wledDeviceId) ?? 'Unit Tertentu')
-            : 'Semua WLED';
-          const kwInfo = wp.keywords.trim() ? ` | Kata kunci: "${wp.keywords.trim()}"` : '';
-          return `- [wled_preset_id: ${wp.id}] "${wp.name}"${kwInfo} | Target: ${scopeName} | ${wp.isOn ? 'ON' : 'OFF'}, Warna: ${wp.colorHex}, Terang: ${String(wp.brightness)}/255, Efek: ${wp.effect}`;
-        })
-        .join('\n');
+          .map((wp) => {
+            const scopeName = wp.wledDeviceId
+              ? (wledMap.get(wp.wledDeviceId) ?? 'Unit Tertentu')
+              : 'Semua WLED';
+            const kwInfo = wp.keywords.trim() ? ` | Kata kunci: "${wp.keywords.trim()}"` : '';
+            return `- [wled_preset_id: ${wp.id}] "${wp.name}"${kwInfo} | Target: ${scopeName} | ${wp.isOn ? 'ON' : 'OFF'}, Warna: ${wp.colorHex}, Terang: ${String(wp.brightness)}/255, Efek: ${wp.effect}`;
+          })
+          .join('\n');
 
   const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
   const deviceMap = new Map(devices.map((d) => [d.id, d.name]));
@@ -247,26 +247,25 @@ function buildSystemInstruction(
     schedules.length === 0
       ? '- (Belum ada jadwal otomatis perangkat)'
       : schedules
-        .map((sc) => {
-          const targetName =
-            sc.targetType === 'device'
-              ? (deviceMap.get(sc.deviceId ?? '') ?? 'Switch')
-              : sc.targetType === 'wled'
-                ? (wledMap.get(sc.wledDeviceId ?? '') ?? 'WLED')
-                : (roomMap.get(sc.roomId ?? '') ?? 'Ruangan');
-          const timing =
-            sc.scheduleKind === 'on_off_window'
-              ? `Nyala ${sc.turnOnTime} -> Mati ${sc.turnOffTime ?? '-'}`
-              : `${sc.singleAction === 'on' ? 'Nyala' : 'Mati'} pada ${sc.turnOnTime}`;
-          const daysText =
-            sc.runOnce
+          .map((sc) => {
+            const targetName =
+              sc.targetType === 'device'
+                ? (deviceMap.get(sc.deviceId ?? '') ?? 'Switch')
+                : sc.targetType === 'wled'
+                  ? (wledMap.get(sc.wledDeviceId ?? '') ?? 'WLED')
+                  : (roomMap.get(sc.roomId ?? '') ?? 'Ruangan');
+            const timing =
+              sc.scheduleKind === 'on_off_window'
+                ? `Nyala ${sc.turnOnTime} -> Mati ${sc.turnOffTime ?? '-'}`
+                : `${sc.singleAction === 'on' ? 'Nyala' : 'Mati'} pada ${sc.turnOnTime}`;
+            const daysText = sc.runOnce
               ? 'Sekali Saja'
               : sc.daysOfWeek.length === 7
                 ? 'Setiap Hari'
                 : sc.daysOfWeek.map((d) => dayNames[d] ?? String(d)).join(',');
-          return `- [schedule_id: ${sc.id}] "${sc.name}" | Target (${sc.targetType}): ${targetName} | ${timing} (${sc.timezone}) | Hari: ${daysText} | Status: ${sc.isEnabled ? 'Aktif' : 'Jeda'}`;
-        })
-        .join('\n');
+            return `- [schedule_id: ${sc.id}] "${sc.name}" | Target (${sc.targetType}): ${targetName} | ${timing} (${sc.timezone}) | Hari: ${daysText} | Status: ${sc.isEnabled ? 'Aktif' : 'Jeda'}`;
+          })
+          .join('\n');
 
   const genderText =
     profile.gender === 'perempuan'
@@ -814,7 +813,7 @@ async function executeToolCall(
     let deviceId: string | null = null;
     let wledDeviceId: string | null = null;
     let roomId: string | null = null;
-    let resolvedTargetName = '';
+    let resolvedTargetName: string;
 
     if (targetType === 'device') {
       const found =
@@ -847,8 +846,7 @@ async function executeToolCall(
 
     const scheduleKind: ScheduleKind =
       String(args.schedule_kind ?? '') === 'single' ? 'single' : 'on_off_window';
-    const singleAction: ScheduleAction =
-      String(args.single_action ?? '') === 'off' ? 'off' : 'on';
+    const singleAction: ScheduleAction = String(args.single_action ?? '') === 'off' ? 'off' : 'on';
     const turnOnTime = String(args.turn_on_time ?? '').trim();
     const turnOffTime =
       typeof args.turn_off_time === 'string' && args.turn_off_time.trim()
@@ -871,25 +869,25 @@ async function executeToolCall(
 
     const rawDays = Array.isArray(args.days_of_week)
       ? args.days_of_week
-        .map((d) => Number(d))
-        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+          .map((d) => Number(d))
+          .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
       : [0, 1, 2, 3, 4, 5, 6];
     const daysOfWeek = rawDays.length > 0 ? rawDays : [0, 1, 2, 3, 4, 5, 6];
 
     const wledPayload =
       targetType === 'wled' &&
-        (args.wled_color_hex || args.wled_brightness !== undefined || args.wled_effect)
+      (args.wled_color_hex || args.wled_brightness !== undefined || args.wled_effect)
         ? {
-          ...(typeof args.wled_color_hex === 'string'
-            ? { colorHex: sanitizeHexColor(args.wled_color_hex) }
-            : {}),
-          ...(typeof args.wled_brightness === 'number'
-            ? { brightness: clampWledByte(args.wled_brightness, 1, 255, 180) }
-            : {}),
-          ...(typeof args.wled_effect === 'string' && isValidWledEffect(args.wled_effect)
-            ? { effect: args.wled_effect as WledEffect }
-            : {}),
-        }
+            ...(typeof args.wled_color_hex === 'string'
+              ? { colorHex: sanitizeHexColor(args.wled_color_hex) }
+              : {}),
+            ...(typeof args.wled_brightness === 'number'
+              ? { brightness: clampWledByte(args.wled_brightness, 1, 255, 180) }
+              : {}),
+            ...(typeof args.wled_effect === 'string' && isValidWledEffect(args.wled_effect)
+              ? { effect: args.wled_effect as WledEffect }
+              : {}),
+          }
         : null;
 
     const scheduleName = String(args.name ?? `Jadwal ${resolvedTargetName}`).trim();
@@ -1172,10 +1170,11 @@ export async function streamSmartHomeLiveAssistant(
 MODE SUARA REAL-TIME (GEMINI LIVE NATIVE AUDIO):
 - Kamu sedang berbicara langsung dengan suara ke user sebagai ${params.assistantProfile.name}.
 - Jawab dengan 1-2 kalimat singkat, padat, ekspresif, dan langsung ke inti (hindari bullet points atau daftar markdown panjang agar terdengar natural di telinga).
-- Pengaturan Tuning Vokal User: ${pitchHint}${rateHint ? ` ${rateHint}` : ''}${recentHistoryLines
+- Pengaturan Tuning Vokal User: ${pitchHint}${rateHint ? ` ${rateHint}` : ''}${
+    recentHistoryLines
       ? `\n\nKONTEKS RIWAYAT OBROLAN TERAKHIR (Gunakan sebagai referensi jika user menyambung kalimat sebelumnya):\n${recentHistoryLines}`
       : ''
-    }`;
+  }`;
 
   const defaults = getDefaultVoiceSettings(params.assistantProfile.gender);
   const voiceName =

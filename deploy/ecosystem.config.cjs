@@ -1,3 +1,5 @@
+/* global module, process, require */
+/* eslint-disable @typescript-eslint/no-require-imports */
 const path = require('node:path');
 
 const deployPath = process.env.DEPLOY_PATH || '/var/www/smart-home-ai';
@@ -69,4 +71,3 @@ module.exports = {
     },
   ],
 };
-
