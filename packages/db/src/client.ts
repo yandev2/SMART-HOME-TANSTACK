@@ -6,8 +6,19 @@ import * as schema from './schema/tables.js';
 export type AppDatabase = ReturnType<typeof createDbClient>['db'];
 export type DbTransaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
+function sanitizePostgresUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    // `schema` adalah query param khusus Prisma; postgres.js meneruskannya sebagai GUC PostgreSQL dan ditolak
+    parsed.searchParams.delete('schema');
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export function createDbClient(maxConnections = serverEnv.DB_POOL_MAX_API) {
-  const sqlClient = postgres(serverEnv.DATABASE_URL, {
+  const sqlClient = postgres(sanitizePostgresUrl(serverEnv.DATABASE_URL), {
     max: maxConnections,
     idle_timeout: Math.floor(serverEnv.DB_IDLE_TIMEOUT_MS / 1000),
     connect_timeout: Math.floor(serverEnv.DB_CONNECTION_TIMEOUT_MS / 1000),

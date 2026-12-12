@@ -64,6 +64,16 @@ wait_for_health() {
     elapsed=$((elapsed + 2))
   done
 
+  log "Health checks FAILED! Diagnostic details:"
+  log "--- API (${api_url}) ---"
+  curl -i -sS --max-time 3 "${api_url}" || true
+  log "--- WEB (${web_url}) ---"
+  curl -i -sS --max-time 3 "${web_url}" || true
+  log "--- Last 20 lines of api-error.log ---"
+  tail -n 20 "${SHARED_DIR}/logs/api-error.log" 2>/dev/null || true
+  log "--- Last 20 lines of web-error.log ---"
+  tail -n 20 "${SHARED_DIR}/logs/web-error.log" 2>/dev/null || true
+
   return 1
 }
 
@@ -80,6 +90,12 @@ mkdir -p "${RELEASES_DIR}" "${SHARED_DIR}/storage" "${SHARED_DIR}/logs"
 if [[ ! -f "${SHARED_DIR}/.env" ]]; then
   fail "Missing ${SHARED_DIR}/.env! Provision production environment variables before deploying."
 fi
+
+# Read API_PORT & WEB_PORT from shared/.env if present
+ENV_API_PORT="$(grep -E '^API_PORT=' "${SHARED_DIR}/.env" | tail -n1 | cut -d'=' -f2- | tr -d '"\r ' || true)"
+ENV_WEB_PORT="$(grep -E '^WEB_PORT=' "${SHARED_DIR}/.env" | tail -n1 | cut -d'=' -f2- | tr -d '"\r ' || true)"
+API_PORT="${ENV_API_PORT:-${API_PORT}}"
+WEB_PORT="${ENV_WEB_PORT:-${WEB_PORT}}"
 
 if [[ ! -f "${TARBALL_PATH}" ]]; then
   fail "Release tarball not found at ${TARBALL_PATH}"

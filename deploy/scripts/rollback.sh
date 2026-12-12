@@ -14,7 +14,15 @@ API_PORT="${API_PORT:-4100}"
 WEB_PORT="${WEB_PORT:-3200}"
 
 RELEASES_DIR="${DEPLOY_PATH}/releases"
+SHARED_DIR="${DEPLOY_PATH}/shared"
 CURRENT_LINK="${DEPLOY_PATH}/current"
+
+if [[ -f "${SHARED_DIR}/.env" ]]; then
+  ENV_API_PORT="$(grep -E '^API_PORT=' "${SHARED_DIR}/.env" | tail -n1 | cut -d'=' -f2- | tr -d '"\r ' || true)"
+  ENV_WEB_PORT="$(grep -E '^WEB_PORT=' "${SHARED_DIR}/.env" | tail -n1 | cut -d'=' -f2- | tr -d '"\r ' || true)"
+  API_PORT="${ENV_API_PORT:-${API_PORT}}"
+  WEB_PORT="${ENV_WEB_PORT:-${WEB_PORT}}"
+fi
 
 log() {
   printf '[%s] [rollback] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
