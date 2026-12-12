@@ -37,6 +37,8 @@ jobs:
 
       - name: Build all workspaces
         run: pnpm build
+        env:
+          NODE_ENV: production
 
       - name: Typecheck all workspaces
         run: pnpm typecheck
