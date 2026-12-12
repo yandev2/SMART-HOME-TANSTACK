@@ -2,7 +2,7 @@ name: Deploy Production (Atomic Release)
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       action:
@@ -27,6 +27,7 @@ jobs:
   build-and-deploy:
     name: Build on GitHub & Atomic Release Deploy
     runs-on: ubuntu-latest
+    environment: development
     timeout-minutes: 20
     if: github.event_name == 'push' || inputs.action == 'deploy'
 
@@ -49,13 +50,17 @@ jobs:
       - name: Run pre-deploy quality gates
         run: |
           pnpm format:check
-          pnpm turbo build
-          pnpm turbo typecheck
-          pnpm turbo lint
-          pnpm turbo test
+          pnpm build
+          pnpm typecheck
+          pnpm lint
+          pnpm test
         env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/smart_home_test
+          AUTH_SECRET: ci-test-auth-secret-minimum-32-characters-long
+          APP_ENCRYPTION_KEY: ci-test-encryption-key-minimum-32-characters
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
-          VITE_APP_NAME: ${{ vars.VITE_APP_NAME || 'Smart Home' }}
+          VITE_APP_NAME: ${{ vars.VITE_APP_NAME || 'Surya Home AI' }}
 
       - name: Package lean production release tarball
         id: pack
@@ -131,4 +136,3 @@ jobs:
           scp -i ~/.ssh/deploy_key -P "${SSH_PORT}" deploy/scripts/rollback.sh "${REMOTE}:/tmp/rollback.sh"
           ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" "${REMOTE}" \
             "bash /tmp/rollback.sh '${DEPLOY_PATH}' '${TARGET}' '${PROCESS_MANAGER}' && rm -f /tmp/rollback.sh"
-
