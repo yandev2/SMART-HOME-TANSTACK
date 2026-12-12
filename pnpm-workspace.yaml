@@ -1,0 +1,88 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false
+  protobufjs: false
+
+catalog:
+  # Tooling & Monorepo
+  turbo: 2.11.14
+  typescript: 6.0.3
+  tsx: 4.23.15
+  vitest: 5.1.2
+  eslint: 10.16.0
+  '@eslint/js': 10.0.1
+  typescript-eslint: 8.74.0
+  prettier: 3.10.2
+  '@types/node': 26.6.11
+
+  # Shared Validation, Logging & Cache
+  zod: 4.6.7
+  dotenv: 18.0.10
+  pino: 10.4.0
+  pino-pretty: 13.2.0
+  ioredis: 5.10.1
+  bullmq: 6.7.14
+
+  # Gemini AI SDK (Official Latest)
+  '@google/genai': 3.3.0
+
+  # Object Storage (S3/R2/MinIO)
+  '@aws-sdk/client-s3': 3.1185.0
+  '@aws-sdk/s3-request-presigner': 3.1185.0
+
+  # Database
+  drizzle-orm: 0.45.4
+  drizzle-kit: 0.31.11
+  postgres: 4.2.0
+
+  # API Server
+  hono: 4.13.23
+  '@hono/node-server': 2.1.11
+
+  # Web (TanStack Start + React 19 + Tailwind CSS v4)
+  '@tanstack/react-start': 1.170.1
+  '@tanstack/react-router': 1.171.0
+  '@tanstack/react-query': 5.108.6
+  react: 19.3.1
+  react-dom: 19.3.1
+  '@types/react': 19.3.3
+  '@types/react-dom': 19.3.0
+  vite: 8.4.1
+  '@vitejs/plugin-react': 6.3.1
+  tailwindcss: 4.3.5
+  '@tailwindcss/vite': 4.3.5
+  '@fontsource-variable/inter': 5.3.1
+  '@tanstack/react-table': 9.3.1
+  class-variance-authority: 0.7.1
+  clsx: 2.1.1
+  tailwind-merge: 3.7.3
+  lucide-react: 1.88.0
+
+minimumReleaseAgeExclude:
+  - '@tanstack/query-core@5.108.6'
+  - '@tanstack/react-query@5.108.6'
+  - '@tanstack/react-router@1.171.0'
+  - '@tanstack/react-start-client@1.168.46'
+  - '@tanstack/react-start-rsc@1.170.1'
+  - '@tanstack/react-start-server@1.167.53'
+  - '@tanstack/react-start@1.170.1'
+  - '@tanstack/router-core@1.172.0'
+  - '@tanstack/router-generator@1.169.1'
+  - '@tanstack/router-plugin@1.170.1'
+  - '@tanstack/start-client-core@1.170.40'
+  - '@tanstack/start-plugin-core@1.173.1'
+  - '@tanstack/start-server-core@1.169.46'
+  - '@tanstack/start-storage-context@1.167.42'
+  - '@turbo/darwin-64@2.11.14'
+  - '@turbo/darwin-arm64@2.11.14'
+  - '@turbo/linux-64@2.11.14'
+  - '@turbo/linux-arm64@2.11.14'
+  - '@turbo/windows-64@2.11.14'
+  - '@turbo/windows-arm64@2.11.14'
+  - turbo@2.11.14
+  - '@fontsource-variable/inter@5.3.1'
+  - bullmq@6.7.14

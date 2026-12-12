@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797076421140,
+      "tag": "0000_low_lady_bullseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797090873190,
+      "tag": "0001_wakeful_sleeper",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797093392445,
+      "tag": "0002_tidy_green_goblin",
+      "breakpoints": true
+    }
+  ]
+}

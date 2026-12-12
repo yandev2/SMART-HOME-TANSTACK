@@ -1,0 +1,190 @@
+import crypto from 'node:crypto';
+import type { AuthUserDto, LoginInput, SubscriptionStatus, UserRole } from '@repo/contracts';
+import { serverEnv } from '@repo/env/server';
+import { cacheService } from '../cache/redis-cache.js';
+import { ForbiddenError, UnauthorizedError } from '../common/errors.js';
+import {
+  deleteSessionByTokenHash,
+  findUserByEmail,
+  findValidSessionByTokenHash,
+  insertSession,
+  listSessionTokenHashesByUser,
+} from './dal.js';
+import { verifyPassword } from './password.js';
+
+export interface SessionContext {
+  readonly user: AuthUserDto;
+  readonly sessionId: string;
+}
+
+function hashSessionToken(rawToken: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`session:${serverEnv.AUTH_SECRET}:${rawToken}`)
+    .digest('hex');
+}
+
+function sessionCacheKey(tokenHash: string): string {
+  return `sess:${tokenHash}`;
+}
+
+export function normalizeUserRole(role: string): UserRole {
+  return role === 'superadmin' ? 'superadmin' : 'tenant';
+}
+
+export function computeSubscriptionMeta(params: {
+  role: string;
+  isActive: boolean;
+  subscriptionExpiresAt: Date | null;
+}): {
+  role: UserRole;
+  subscriptionStatus: SubscriptionStatus;
+  daysRemaining: number | null;
+} {
+  const role = normalizeUserRole(params.role);
+  if (role === 'superadmin') {
+    return { role, subscriptionStatus: 'unlimited', daysRemaining: null };
+  }
+  if (!params.isActive) {
+    return { role, subscriptionStatus: 'inactive', daysRemaining: 0 };
+  }
+  if (!params.subscriptionExpiresAt) {
+    return { role, subscriptionStatus: 'expired', daysRemaining: 0 };
+  }
+  const diffMs = params.subscriptionExpiresAt.getTime() - Date.now();
+  if (diffMs <= 0) {
+    return { role, subscriptionStatus: 'expired', daysRemaining: 0 };
+  }
+  const daysRemaining = Math.ceil(diffMs / 86_400_000);
+  return {
+    role,
+    subscriptionStatus: daysRemaining <= 5 ? 'expiring_soon' : 'active',
+    daysRemaining,
+  };
+}
+
+export function toAuthUserDto(row: {
+  id: string;
+  email: string;
+  fullName: string;
+  role: string;
+  isActive: boolean;
+  subscriptionExpiresAt: Date | null;
+  monthlyPriceIdr: number;
+  createdAt: Date;
+}): AuthUserDto {
+  const sub = computeSubscriptionMeta({
+    role: row.role,
+    isActive: row.isActive,
+    subscriptionExpiresAt: row.subscriptionExpiresAt,
+  });
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.fullName,
+    role: sub.role,
+    isActive: row.isActive,
+    subscriptionExpiresAt: row.subscriptionExpiresAt
+      ? row.subscriptionExpiresAt.toISOString()
+      : null,
+    monthlyPriceIdr: row.monthlyPriceIdr,
+    subscriptionStatus: sub.subscriptionStatus,
+    daysRemaining: sub.daysRemaining,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function invalidateUserSessionCaches(userId: string): Promise<void> {
+  const rows = await listSessionTokenHashesByUser(userId);
+  await Promise.all(rows.map((r) => cacheService.del(sessionCacheKey(r.tokenHash))));
+}
+
+export async function loginUser(
+  input: LoginInput,
+  meta: { userAgent: string | null; ipAddress: string | null },
+): Promise<{ user: AuthUserDto; rawToken: string; expiresAt: Date }> {
+  const user = await findUserByEmail(input.email);
+  if (!user) {
+    throw new UnauthorizedError('Email atau password salah.');
+  }
+
+  const valid = await verifyPassword(input.password, user.passwordHash);
+  if (!valid) {
+    throw new UnauthorizedError('Email atau password salah.');
+  }
+
+  if (!user.isActive) {
+    throw new ForbiddenError('Akun Anda sedang dinonaktifkan oleh administrator.');
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const expiresAt = new Date(Date.now() + serverEnv.SESSION_TTL_SECONDS * 1000);
+
+  const session = await insertSession({
+    userId: user.id,
+    tokenHash,
+    expiresAt,
+    userAgent: meta.userAgent,
+    ipAddress: meta.ipAddress,
+  });
+
+  const userDto = toAuthUserDto(user);
+
+  if (!session) throw new Error('Gagal membuat sesi.');
+  await cacheService.setJson(
+    sessionCacheKey(tokenHash),
+    { user: userDto, sessionId: session.id },
+    Math.min(300, serverEnv.SESSION_TTL_SECONDS),
+  );
+
+  return { user: userDto, rawToken, expiresAt };
+}
+
+export async function authenticateSessionToken(rawToken: string): Promise<SessionContext | null> {
+  if (!rawToken || rawToken.length < 32) return null;
+  const tokenHash = hashSessionToken(rawToken);
+
+  const cached = await cacheService.getJson<SessionContext>(sessionCacheKey(tokenHash));
+  if (cached) {
+    // Re-evaluate expiry locally if tenant subscription expired while cached
+    if (
+      cached.user.role !== 'superadmin' &&
+      cached.user.subscriptionExpiresAt &&
+      new Date(cached.user.subscriptionExpiresAt).getTime() <= Date.now() &&
+      cached.user.subscriptionStatus !== 'expired'
+    ) {
+      await cacheService.del(sessionCacheKey(tokenHash));
+    } else {
+      return cached;
+    }
+  }
+
+  const row = await findValidSessionByTokenHash(tokenHash);
+  if (!row || !row.isActive) return null;
+
+  const ctx: SessionContext = {
+    sessionId: row.sessionId,
+    user: toAuthUserDto({
+      id: row.userId,
+      email: row.email,
+      fullName: row.fullName,
+      role: row.role,
+      isActive: row.isActive,
+      subscriptionExpiresAt: row.subscriptionExpiresAt,
+      monthlyPriceIdr: row.monthlyPriceIdr,
+      createdAt: row.createdAt,
+    }),
+  };
+
+  const remainingSec = Math.max(10, Math.floor((row.expiresAt.getTime() - Date.now()) / 1000));
+  await cacheService.setJson(sessionCacheKey(tokenHash), ctx, Math.min(300, remainingSec));
+  return ctx;
+}
+
+export async function logoutSessionToken(rawToken: string): Promise<void> {
+  if (!rawToken) return;
+  const tokenHash = hashSessionToken(rawToken);
+  await cacheService.del(sessionCacheKey(tokenHash));
+  await deleteSessionByTokenHash(tokenHash);
+}

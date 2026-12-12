@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.turbo/
+.output/
+.tanstack/
+coverage/
+pnpm-lock.yaml
+apps/web/src/routeTree.gen.ts
+
