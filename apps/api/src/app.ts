@@ -45,6 +45,7 @@ export function createApp() {
       credentials: true,
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization', 'x-device-token'],
+      exposeHeaders: ['X-TTS-Engine', 'X-TTS-Mime-Type', 'X-TTS-Sample-Rate', 'X-TTS-Token-Label'],
     }),
   );
 

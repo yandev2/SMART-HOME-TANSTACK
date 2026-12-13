@@ -66,6 +66,7 @@ function VoiceSettingsPage() {
     };
 
     geminiVoicePlayer.setCallbacks({
+      onPreparingChange: (preparing) => setFetchingPreview(preparing),
       onStart: () => {
         setFetchingPreview(false);
         setTesting(true);
@@ -119,14 +120,14 @@ function VoiceSettingsPage() {
   });
 
   const handleTestVoice = async () => {
-    if (testing) {
+    if (testing || fetchingPreview) {
       geminiVoicePlayer.stop();
       return;
     }
 
     setFeedback(null);
     setFetchingPreview(true);
-    geminiVoicePlayer.unlock();
+    void geminiVoicePlayer.unlock();
     const assistantName = profileQuery.data?.profile.name ?? 'Surya';
     try {
       await geminiVoicePlayer.speakViaGeminiTts({
@@ -317,6 +318,7 @@ function VoiceSettingsPage() {
               gender={profile?.gender ?? 'laki-laki'}
               mouthLevel={mouthLevel}
               isSpeaking={testing}
+              isThinking={fetchingPreview && !testing}
               avatarMode={profile?.avatarMode ?? 'default'}
               customAvatar={profile?.customAvatar ?? null}
             />
@@ -324,7 +326,7 @@ function VoiceSettingsPage() {
               <p className="font-medium text-foreground">Uji Hasil Audio Gemini TTS</p>
               <p className="text-[11px] text-muted-foreground">
                 {fetchingPreview
-                  ? 'Menghasilkan audio Gemini TTS...'
+                  ? 'Menyiapkan suara Gemini TTS...'
                   : testing
                     ? `Memutar suara ${geminiVoice} via Gemini TTS...`
                     : 'Klik Tes Suara Gemini untuk mendengar langsung.'}
@@ -343,19 +345,18 @@ function VoiceSettingsPage() {
             </Button>
             <Button
               size="sm"
-              variant={testing ? 'danger' : 'outline'}
-              disabled={fetchingPreview}
+              variant={testing || fetchingPreview ? 'danger' : 'outline'}
               onClick={() => void handleTestVoice()}
             >
-              {testing ? (
+              {testing || fetchingPreview ? (
                 <>
                   <Square className="h-3.5 w-3.5 fill-current" />
-                  Stop Tes
+                  {fetchingPreview ? 'Batal Proses' : 'Stop Tes'}
                 </>
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5" />
-                  {fetchingPreview ? 'Memproses...' : 'Tes Suara Gemini'}
+                  Tes Suara Gemini
                 </>
               )}
             </Button>

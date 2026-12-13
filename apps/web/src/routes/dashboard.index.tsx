@@ -53,6 +53,7 @@ function AssistantDashboardPage() {
   const [streamingReply, setStreamingReply] = useState('');
   const [streamingActions, setStreamingActions] = useState<ActionLogDto[]>([]);
   const [emotion, setEmotion] = useState<AvatarEmotion>('neutral');
+  const [isPreparingAudio, setIsPreparingAudio] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [mobileView, setMobileView] = useState<'voice' | 'chat'>('voice');
   const [sttSupported, setSttSupported] = useState(true);
@@ -172,14 +173,23 @@ function AssistantDashboardPage() {
     };
 
     geminiVoicePlayer.setCallbacks({
-      onStart: () => setIsSpeaking(true),
+      onPreparingChange: (preparing) => setIsPreparingAudio(preparing),
+      onStart: () => {
+        setIsPreparingAudio(false);
+        setIsSpeaking(true);
+      },
       onEnd: () => {
+        setIsPreparingAudio(false);
         setIsSpeaking(false);
         setMouthLevel(0);
         setWaveBins([]);
         cancelAnimationFrame(rafId);
       },
-      onError: (msg) => setErrorMsg(msg),
+      onError: (msg) => {
+        setIsPreparingAudio(false);
+        setIsSpeaking(false);
+        setErrorMsg(msg);
+      },
       onAnalyser: (analyser) => {
         analyserRef = analyser;
         cancelAnimationFrame(rafId);
@@ -195,6 +205,8 @@ function AssistantDashboardPage() {
         window.clearTimeout(autoStopTimerRef.current);
       }
       cancelledSpeechRef.current = true;
+      geminiVoicePlayer.stop();
+      geminiVoicePlayer.setCallbacks({});
       if (recognitionRef.current) {
         recognitionRef.current.onend = null;
         try {
@@ -231,7 +243,7 @@ function AssistantDashboardPage() {
     const useVoiceReply = forceVoiceReply || voiceMode;
     if (useVoiceReply) {
       geminiVoicePlayer.stop();
-      geminiVoicePlayer.unlock();
+      void geminiVoicePlayer.unlock();
     }
 
     if (!forceVoiceReply) {
@@ -381,7 +393,7 @@ function AssistantDashboardPage() {
     }
 
     geminiVoicePlayer.stop();
-    geminiVoicePlayer.unlock();
+    void geminiVoicePlayer.unlock();
     clearAutoStopTimer();
     setErrorMsg(null);
     cancelledSpeechRef.current = false;
@@ -514,11 +526,19 @@ function AssistantDashboardPage() {
     }
   };
 
+  const isBusyThinking = isStreaming && !isSpeaking && !isPreparingAudio;
+  const isVoiceInterruptible = isPreparingAudio || isSpeaking;
+
   const handleVoiceStageMicClick = () => {
-    if (isSendingRef.current || isStreaming) return;
-    if (isSpeaking) {
-      geminiVoicePlayer.stop();
+    if (isListening) {
+      toggleListening();
+      return;
     }
+    if (isVoiceInterruptible) {
+      geminiVoicePlayer.stop();
+      return;
+    }
+    if (isSendingRef.current || isStreaming) return;
     toggleListening();
   };
 
@@ -529,11 +549,13 @@ function AssistantDashboardPage() {
         ? 'Mic siap — Silakan bicara'
         : micPhase === 'listening'
           ? 'Mendengarkan... Ketuk untuk selesai'
-          : isStreaming
+          : isStreaming && !isSpeaking
             ? (statusText ?? 'Sedang berpikir...')
-            : isSpeaking
-              ? 'Sedang berbicara...'
-              : 'Siap mendengarkan — Ketuk mic';
+            : isPreparingAudio && !isSpeaking
+              ? 'Menyiapkan suara asisten...'
+              : isSpeaking
+                ? 'Sedang berbicara...'
+                : 'Siap mendengarkan — Ketuk mic';
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -584,7 +606,7 @@ function AssistantDashboardPage() {
                 mouthLevel={mouthLevel}
                 isSpeaking={isSpeaking}
                 isListening={isListening}
-                isThinking={isStreaming && !isSpeaking}
+                isThinking={(isStreaming || isPreparingAudio) && !isSpeaking}
                 emotion={emotion}
                 waveBins={waveBins}
                 size="lg"
@@ -600,7 +622,7 @@ function AssistantDashboardPage() {
                     ? 'listening'
                     : isSpeaking
                       ? 'speaking'
-                      : isStreaming
+                      : isStreaming || isPreparingAudio
                         ? 'thinking'
                         : 'idle'
                 }
@@ -627,33 +649,43 @@ function AssistantDashboardPage() {
                 <button
                   type="button"
                   onClick={handleVoiceStageMicClick}
-                  disabled={isStreaming && !isSpeaking}
+                  disabled={isBusyThinking}
                   aria-pressed={isListening}
                   aria-label={
                     isListening
                       ? 'Selesai berbicara dan kirim perintah'
-                      : isSpeaking
-                        ? 'Interupsi asisten dan mulai berbicara'
+                      : isVoiceInterruptible
+                        ? 'Hentikan suara asisten'
                         : 'Mulai berbicara ke asisten'
                   }
                   className={`flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-all disabled:opacity-50 ${
                     isListening
                       ? 'animate-pulse bg-rose-500 text-white shadow-rose-500/35 hover:bg-rose-600'
-                      : isStreaming && !isSpeaking
-                        ? 'bg-muted text-muted-foreground'
-                        : 'bg-emerald-500 text-slate-950 shadow-emerald-500/30 hover:bg-emerald-400'
+                      : isVoiceInterruptible
+                        ? 'bg-rose-500 text-white shadow-rose-500/30 hover:bg-rose-600'
+                        : isBusyThinking
+                          ? 'bg-muted text-muted-foreground'
+                          : 'bg-emerald-500 text-slate-950 shadow-emerald-500/30 hover:bg-emerald-400'
                   }`}
                 >
-                  {isStreaming && !isSpeaking ? (
+                  {isBusyThinking ? (
                     <Loader2 className="h-5 w-5 animate-spin" />
                   ) : isListening ? (
                     <MicOff className="h-5 w-5" />
+                  ) : isVoiceInterruptible ? (
+                    <Square className="h-5 w-5 fill-current" />
                   ) : (
                     <Mic className="h-5 w-5" />
                   )}
                 </button>
                 <span className="text-[11px] text-muted-foreground">
-                  {isListening ? 'Ketuk untuk berhenti mendengarkan' : 'Ketuk mic untuk berbicara'}
+                  {isListening
+                    ? 'Ketuk untuk berhenti mendengarkan'
+                    : isVoiceInterruptible
+                      ? 'Ketuk untuk menghentikan suara'
+                      : isBusyThinking
+                        ? 'Sedang memproses...'
+                        : 'Ketuk mic untuk berbicara'}
                 </span>
               </>
             )}
@@ -693,7 +725,7 @@ function AssistantDashboardPage() {
                 )}
                 {voiceMode ? 'Gemini Voice: ON' : 'Mode Teks'}
               </Button>
-              {isSpeaking ? (
+              {isVoiceInterruptible ? (
                 <Button variant="danger" size="sm" onClick={() => geminiVoicePlayer.stop()}>
                   <Square className="h-3 w-3" />
                   Stop Suara
@@ -711,7 +743,7 @@ function AssistantDashboardPage() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:hidden">
-              {isSpeaking ? (
+              {isVoiceInterruptible ? (
                 <Button variant="danger" size="sm" onClick={() => geminiVoicePlayer.stop()}>
                   <Square className="h-3 w-3" />
                   Stop
@@ -773,7 +805,7 @@ function AssistantDashboardPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          geminiVoicePlayer.unlock();
+                          void geminiVoicePlayer.unlock();
                           void geminiVoicePlayer
                             .speakViaGeminiTts({
                               text: m.content,
@@ -830,13 +862,25 @@ function AssistantDashboardPage() {
           >
             <Button
               type="button"
-              variant={isListening ? 'danger' : 'outline'}
+              variant={isListening || isVoiceInterruptible ? 'danger' : 'outline'}
               size="sm"
               onClick={handleVoiceStageMicClick}
-              disabled={isStreaming}
-              title="Bicara lewat Mikrofon"
+              disabled={isBusyThinking}
+              title={
+                isVoiceInterruptible
+                  ? 'Hentikan suara asisten'
+                  : isListening
+                    ? 'Selesai berbicara'
+                    : 'Bicara lewat Mikrofon'
+              }
             >
-              {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+              {isListening ? (
+                <MicOff className="h-3.5 w-3.5" />
+              ) : isVoiceInterruptible ? (
+                <Square className="h-3.5 w-3.5 fill-current" />
+              ) : (
+                <Mic className="h-3.5 w-3.5" />
+              )}
             </Button>
             <Input
               placeholder={`Kirim perintah ke ${profile?.name ?? 'Surya'}...`}
@@ -872,7 +916,7 @@ function AssistantDashboardPage() {
             {voiceMode ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             {voiceMode ? 'Gemini Voice: ON' : 'Mode Teks'}
           </Button>
-          {isSpeaking ? (
+          {isVoiceInterruptible ? (
             <Button
               type="button"
               variant="danger"

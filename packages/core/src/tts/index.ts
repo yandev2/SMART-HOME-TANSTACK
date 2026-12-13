@@ -1,1 +1,1 @@
-export { synthesizeGeminiSpeech } from './service.js';
+export { streamGeminiSpeech, synthesizeGeminiSpeech, type TtsSynthesisInput } from './service.js';

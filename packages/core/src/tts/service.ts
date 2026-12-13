@@ -15,6 +15,14 @@ import {
   getVoiceSettings,
 } from '../settings/index.js';
 
+export interface TtsSynthesisInput {
+  text: string;
+  gender?: AssistantGender | undefined;
+  geminiVoice?: string | undefined;
+  pitch?: number | undefined;
+  rate?: number | undefined;
+}
+
 function cleanTextForSpeech(raw: string): string {
   return raw
     .replace(/`+/g, '')
@@ -46,16 +54,13 @@ function buildGeminiSpeechStyle(pitch: number, rate: number, styles: readonly st
   return descriptors.join(', ');
 }
 
-export async function synthesizeGeminiSpeech(
-  userId: string,
-  input: {
-    text: string;
-    gender?: AssistantGender | undefined;
-    geminiVoice?: string | undefined;
-    pitch?: number | undefined;
-    rate?: number | undefined;
-  },
-): Promise<{ buffer: Buffer; mimeType: string; tokenLabel: string }> {
+function createAbortError(message = 'Permintaan TTS dibatalkan.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+async function prepareTtsRequestContext(userId: string, input: TtsSynthesisInput) {
   const cleaned = cleanTextForSpeech(input.text);
   if (!cleaned) {
     throw new ValidationError('Teks untuk dibacakan kosong.');
@@ -80,38 +85,51 @@ export async function synthesizeGeminiSpeech(
   const pitch = Math.min(30, Math.max(-20, Math.round(input.pitch ?? savedVoiceSettings.pitch)));
   const rate = Math.min(30, Math.max(-25, Math.round(input.rate ?? savedVoiceSettings.rate)));
   const style = buildGeminiSpeechStyle(pitch, rate, profile.styles);
-
   const candidateKeys = await selectOrderedCandidateKeys(userId, keys);
+
+  return { cleaned, geminiVoice, style, candidateKeys };
+}
+
+function buildTtsInteractionBody(cleaned: string, geminiVoice: string, style: string) {
+  return {
+    model: 'gemini-3.8-flash-lite-tts' as const,
+    input: [
+      {
+        type: 'user_input' as const,
+        content: [
+          {
+            type: 'text' as const,
+            text: cleaned,
+            annotations: [{ type: 'speech_metadata' as const, style }],
+          },
+        ],
+      },
+    ],
+    response_format: { type: 'audio' as const },
+    generation_config: {
+      speech_config: [{ voice: geminiVoice }],
+    },
+  };
+}
+
+export async function synthesizeGeminiSpeech(
+  userId: string,
+  input: TtsSynthesisInput,
+): Promise<{ buffer: Buffer; mimeType: string; tokenLabel: string }> {
+  const { cleaned, geminiVoice, style, candidateKeys } = await prepareTtsRequestContext(
+    userId,
+    input,
+  );
+  const payload = buildTtsInteractionBody(cleaned, geminiVoice, style);
   let lastError: unknown = null;
 
   for (const currentKey of candidateKeys) {
     try {
       const ai = new GoogleGenAI({ apiKey: currentKey.apiKey, apiVersion: 'v1beta' });
-      const interaction = await ai.interactions.create(
-        {
-          model: 'gemini-3.8-flash-lite-tts',
-          input: [
-            {
-              type: 'user_input',
-              content: [
-                {
-                  type: 'text',
-                  text: cleaned,
-                  annotations: [{ type: 'speech_metadata', style }],
-                },
-              ],
-            },
-          ],
-          response_format: { type: 'audio' },
-          generation_config: {
-            speech_config: [{ voice: geminiVoice }],
-          },
-        },
-        {
-          timeout_ms: 15000,
-          retries: { strategy: 'none' },
-        },
-      );
+      const interaction = await ai.interactions.create(payload, {
+        timeout_ms: 15000,
+        retries: { strategy: 'none' },
+      });
 
       const audio = interaction.output_audio;
       if (!audio?.data) {
@@ -140,6 +158,185 @@ export async function synthesizeGeminiSpeech(
         { userId, tokenLabel: currentKey.label, reason: classification.reason },
         'Gemini TTS token failed, trying next token if available',
       );
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Semua token Gemini TTS sedang mencapai batas kuota.');
+}
+
+export async function streamGeminiSpeech(
+  userId: string,
+  input: TtsSynthesisInput,
+  signal?: AbortSignal,
+): Promise<{
+  stream: ReadableStream<Uint8Array>;
+  mimeType: string;
+  sampleRate: number;
+  tokenLabel: string;
+}> {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const { cleaned, geminiVoice, style, candidateKeys } = await prepareTtsRequestContext(
+    userId,
+    input,
+  );
+  const payload = buildTtsInteractionBody(cleaned, geminiVoice, style);
+  let lastError: unknown = null;
+
+  for (const currentKey of candidateKeys) {
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
+    const streamAbort = new AbortController();
+    const onExternalAbort = () => streamAbort.abort();
+    signal?.addEventListener('abort', onExternalAbort, { once: true });
+    let handoffToStream = false;
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: currentKey.apiKey, apiVersion: 'v1beta' });
+      const interactionStream = await ai.interactions.create(
+        { ...payload, stream: true },
+        {
+          timeout_ms: 20000,
+          retries: { strategy: 'none' },
+          signal: streamAbort.signal,
+        },
+      );
+
+      const iterator = interactionStream[Symbol.asyncIterator]();
+      let firstChunk: Uint8Array | null = null;
+      let sampleRate = 24000;
+      let mimeType = 'audio/l16';
+
+      // Tunggu sampai chunk audio pertama tiba agar failover kunci API tetap berjalan sebelum HTTP 200 dikirim
+      while (!firstChunk) {
+        if (signal?.aborted || streamAbort.signal.aborted) {
+          throw createAbortError();
+        }
+        const step = await iterator.next();
+        if (step.done) break;
+        const event = step.value;
+        if (event.event_type === 'error') {
+          throw new Error(event.error?.message || 'Gemini TTS stream gagal menghasilkan audio.');
+        }
+        if (event.event_type === 'step.delta' && event.delta.type === 'audio' && event.delta.data) {
+          const decoded = Buffer.from(event.delta.data, 'base64');
+          if (decoded.byteLength > 0) {
+            firstChunk = new Uint8Array(decoded);
+            if (event.delta.sample_rate && event.delta.sample_rate > 0) {
+              sampleRate = event.delta.sample_rate;
+            }
+            if (event.delta.mime_type) {
+              mimeType = event.delta.mime_type;
+            }
+          }
+        }
+      }
+
+      if (!firstChunk) {
+        await iterator.return?.().catch(() => undefined);
+        throw new Error('Gemini TTS tidak mengembalikan data audio.');
+      }
+
+      await clearGeminiCooldown(userId, currentKey.id);
+      await recordGeminiRequest(userId, 'tts-preview', 450, false, currentKey.id);
+
+      const cleanupListeners = () => {
+        signal?.removeEventListener('abort', onExternalAbort);
+      };
+
+      let firstDelivered = false;
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (!firstDelivered && firstChunk) {
+            firstDelivered = true;
+            controller.enqueue(firstChunk);
+            return;
+          }
+
+          try {
+            while (true) {
+              if (streamAbort.signal.aborted) {
+                cleanupListeners();
+                controller.close();
+                return;
+              }
+              const next = await iterator.next();
+              if (next.done) {
+                cleanupListeners();
+                controller.close();
+                return;
+              }
+              const ev = next.value;
+              if (ev.event_type === 'error') {
+                throw new Error(ev.error?.message || 'Gemini TTS stream error.');
+              }
+              if (ev.event_type === 'step.delta' && ev.delta.type === 'audio' && ev.delta.data) {
+                const decoded = Buffer.from(ev.delta.data, 'base64');
+                if (decoded.byteLength > 0) {
+                  controller.enqueue(new Uint8Array(decoded));
+                  return;
+                }
+              }
+            }
+          } catch (err) {
+            cleanupListeners();
+            if (streamAbort.signal.aborted) {
+              controller.close();
+              return;
+            }
+            logger.warn(
+              { err, userId, tokenLabel: currentKey.label },
+              'Gemini TTS stream interrupted mid-response',
+            );
+            controller.error(err);
+          }
+        },
+        async cancel() {
+          cleanupListeners();
+          streamAbort.abort();
+          try {
+            await iterator.return?.();
+          } catch {
+            // ignore
+          }
+        },
+      });
+
+      handoffToStream = true;
+      return {
+        stream,
+        mimeType,
+        sampleRate,
+        tokenLabel: currentKey.label,
+      };
+    } catch (err) {
+      signal?.removeEventListener('abort', onExternalAbort);
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
+      lastError = err;
+      const classification = classifyGeminiFailoverError(err);
+      if (classification.shouldFailover) {
+        await recordKeyRateLimit(userId, currentKey.id, {
+          isDailyExhausted: classification.isDailyExhausted,
+          cooldownMs: 60_000,
+          errorMessage: classification.reason,
+        });
+      }
+      logger.warn(
+        { userId, tokenLabel: currentKey.label, reason: classification.reason },
+        'Gemini TTS stream token failed, trying next token if available',
+      );
+    } finally {
+      if (!handoffToStream) {
+        signal?.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 

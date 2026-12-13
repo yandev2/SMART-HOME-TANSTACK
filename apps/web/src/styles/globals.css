@@ -685,3 +685,119 @@ input[type='range'].wled-range-slider::-moz-range-thumb {
 :root[data-surface-style='glassmorph'] .cosmic-card:focus-within::before {
   opacity: 1;
 }
+
+/* Saklar Kontrol Cepat Perangkat (responsif instan & glow bersih tanpa sisa saat OFF) */
+.quick-switch-ring {
+  background: linear-gradient(
+    145deg,
+    light-dark(#e2e8f0, #1b1736),
+    light-dark(#f8fafc, #121024)
+  );
+  box-shadow: 0 6px 18px light-dark(rgba(15, 23, 42, 0.08), rgba(0, 0, 0, 0.45));
+  transition:
+    box-shadow 100ms ease-out,
+    transform 100ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-ring {
+  background: linear-gradient(
+    145deg,
+    light-dark(#fef3c7, #2e2618),
+    light-dark(#fde68a, #1a1610)
+  );
+  box-shadow:
+    0 0 22px rgba(250, 204, 21, 0.34),
+    inset 0 1px 2px rgba(255, 255, 255, 0.24);
+}
+
+.quick-switch-ambient-glow {
+  pointer-events: none;
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(250, 204, 21, 0.28) 0%,
+    rgba(245, 158, 11, 0.1) 56%,
+    transparent 74%
+  );
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-ambient-glow {
+  opacity: 1;
+}
+
+.quick-switch-bezel {
+  border-color: light-dark(rgba(100, 116, 139, 0.35), rgba(148, 163, 184, 0.26));
+  transition: border-color 100ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-bezel {
+  border-color: light-dark(rgba(217, 119, 6, 0.55), rgba(250, 204, 21, 0.48));
+}
+
+.quick-switch-face {
+  background: radial-gradient(
+    circle at 50% 35%,
+    light-dark(#ffffff, #232038) 0%,
+    light-dark(#f1f5f9, #161526) 100%
+  );
+  border-color: light-dark(rgba(148, 163, 184, 0.3), rgba(255, 255, 255, 0.07));
+  transition:
+    border-color 100ms ease-out,
+    transform 100ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-face {
+  background: radial-gradient(
+    circle at 50% 38%,
+    light-dark(#fffbeb, #2b2416) 0%,
+    light-dark(#fef9c3, #161822) 100%
+  );
+  border-color: light-dark(rgba(245, 158, 11, 0.45), rgba(250, 204, 21, 0.36));
+}
+
+.quick-switch-bulb-halo {
+  pointer-events: none;
+  position: absolute;
+  top: 22%;
+  height: 2.75rem;
+  width: 2.75rem;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(250, 204, 21, 0.58) 0%,
+    rgba(245, 158, 11, 0.22) 52%,
+    transparent 74%
+  );
+  opacity: 0;
+  transition: opacity 90ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-bulb-halo {
+  opacity: 1;
+}
+
+.quick-switch-bulb {
+  color: light-dark(#94a3b8, #585578);
+  fill: transparent;
+  transition:
+    color 90ms ease-out,
+    fill 90ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-bulb {
+  color: light-dark(#eab308, #facc15);
+  fill: rgba(250, 204, 21, 0.32);
+}
+
+.quick-switch-label {
+  color: light-dark(#64748b, #7f7ca3);
+  transition: color 90ms ease-out;
+}
+
+.quick-switch[data-on='true'] .quick-switch-label {
+  color: light-dark(#b45309, #fde047);
+}

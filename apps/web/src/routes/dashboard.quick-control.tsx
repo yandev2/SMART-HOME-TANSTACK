@@ -9,7 +9,7 @@ import {
   type VoiceSettings,
 } from '@repo/contracts';
 import { DoorOpen, Lightbulb, Search, Sparkles, X, Zap } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { AlertBanner, Button, Card, StatCard } from '@/components/ui';
 import { ApiClientError, apiFetch } from '@/lib/api-client';
@@ -22,6 +22,10 @@ function QuickControlPage() {
   const queryClient = useQueryClient();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [optimisticStates, setOptimisticStates] = useState<
+    Record<string, { isOn: boolean; seq: number }>
+  >({});
+  const toggleSeqRef = useRef(0);
 
   const profileQuery = useQuery({
     queryKey: ['assistant-profile'],
@@ -48,25 +52,64 @@ function QuickControlPage() {
     queryFn: () => apiFetch<{ items: PresetDto[] }>('/api/presets'),
   });
 
+  const clearOptimisticEntry = (deviceId: string, seq: number) => {
+    setOptimisticStates((prev) => {
+      const curr = prev[deviceId];
+      if (!curr || curr.seq !== seq) return prev;
+      return Object.fromEntries(Object.entries(prev).filter(([id]) => id !== deviceId));
+    });
+  };
+
   const toggleDeviceMutation = useMutation({
-    mutationFn: (device: DeviceDto) =>
-      apiFetch(`/api/devices/${device.id}`, {
+    mutationFn: (vars: { deviceId: string; nextIsOn: boolean; seq: number }) =>
+      apiFetch<{ item: DeviceDto }>(`/api/devices/${vars.deviceId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ isOn: !device.isOn }),
+        body: JSON.stringify({ isOn: vars.nextIsOn }),
       }),
-    onSuccess: async () => {
+    onSuccess: (data, vars) => {
       setErrorMsg(null);
-      await queryClient.invalidateQueries({ queryKey: ['devices'] });
+      clearOptimisticEntry(vars.deviceId, vars.seq);
+      queryClient.setQueryData<{ items: DeviceDto[] }>(['devices'], (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          items: prev.items.map((item) => {
+            if (item.id !== vars.deviceId) return item;
+            return data.item;
+          }),
+        };
+      });
     },
-    onError: (err) => {
+    onError: (err, vars) => {
       setErrorMsg(err instanceof ApiClientError ? err.message : 'Gagal mengubah status perangkat.');
+      clearOptimisticEntry(vars.deviceId, vars.seq);
+      void queryClient.invalidateQueries({ queryKey: ['devices'] });
     },
   });
+
+  const handleToggleDevice = (device: DeviceDto) => {
+    const seq = ++toggleSeqRef.current;
+    const nextIsOn = !device.isOn;
+
+    setErrorMsg(null);
+    setOptimisticStates((prev) => ({
+      ...prev,
+      [device.id]: { isOn: nextIsOn, seq },
+    }));
+
+    void queryClient.cancelQueries({ queryKey: ['devices'] });
+    toggleDeviceMutation.mutate({
+      deviceId: device.id,
+      nextIsOn,
+      seq,
+    });
+  };
 
   const activatePresetMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/presets/${id}/activate`, { method: 'POST' }),
     onSuccess: async () => {
       setErrorMsg(null);
+      setOptimisticStates({});
       await queryClient.invalidateQueries({ queryKey: ['devices'] });
     },
     onError: (err) => {
@@ -77,7 +120,15 @@ function QuickControlPage() {
   const profile = profileQuery.data?.profile;
   const voiceSettings =
     voiceQuery.data?.settings ?? getDefaultVoiceSettings(profile?.gender ?? 'laki-laki');
-  const devices = devicesQuery.data?.items ?? [];
+  const rawDevices = devicesQuery.data?.items ?? [];
+  const devices = useMemo(
+    () =>
+      rawDevices.map((d) => {
+        const override = optimisticStates[d.id];
+        return override ? { ...d, isOn: override.isOn } : d;
+      }),
+    [rawDevices, optimisticStates],
+  );
   const rooms = roomsQuery.data?.items ?? [];
   const presets = presetsQuery.data?.items ?? [];
   const activeDevicesCount = devices.filter((d) => d.isOn).length;
@@ -217,65 +268,25 @@ function QuickControlPage() {
                         <button
                           key={d.id}
                           type="button"
+                          data-on={isOn ? 'true' : 'false'}
                           aria-pressed={isOn}
-                          disabled={toggleDeviceMutation.isPending}
-                          onClick={() => toggleDeviceMutation.mutate(d)}
-                          className="group flex flex-col items-center gap-2.5 rounded-2xl p-2 text-center transition-transform active:scale-95 disabled:opacity-60"
+                          onClick={() => handleToggleDevice(d)}
+                          className="quick-switch group flex touch-manipulation flex-col items-center gap-2.5 rounded-2xl p-2 text-center transition-transform duration-100 select-none focus-visible:outline-none active:scale-95"
                         >
-                          {/* Outer tactile ring */}
-                          <div
-                            className="relative flex h-32 w-32 items-center justify-center rounded-full p-2 transition-all duration-300"
-                            style={{
-                              background: isOn
-                                ? 'light-dark(linear-gradient(145deg, #fef3c7, #fde68a), linear-gradient(145deg, #2e2618, #1a1610))'
-                                : 'light-dark(linear-gradient(145deg, #e2e8f0, #f8fafc), linear-gradient(145deg, #1b1736, #121024))',
-                              boxShadow: isOn
-                                ? '0 0 28px rgba(250, 204, 21, 0.32), inset 0 1px 2px rgba(255,255,255,0.2)'
-                                : 'light-dark(0 8px 20px rgba(15, 23, 42, 0.08), 0 10px 24px rgba(0, 0, 0, 0.45))',
-                            }}
-                          >
+                          {/* Outer tactile ring + ambient glow layer terisolasi */}
+                          <div className="quick-switch-ring relative flex h-32 w-32 items-center justify-center rounded-full p-2 group-focus-visible:ring-2 group-focus-visible:ring-primary/60">
+                            <span className="quick-switch-ambient-glow" aria-hidden="true" />
+
                             {/* Dotted inner bezel ring */}
-                            <div
-                              className="flex h-full w-full items-center justify-center rounded-full border border-dashed p-1.5 transition-colors duration-300"
-                              style={{
-                                borderColor: isOn
-                                  ? 'light-dark(rgba(217, 119, 6, 0.55), rgba(250, 204, 21, 0.45))'
-                                  : 'light-dark(rgba(100, 116, 139, 0.35), rgba(148, 163, 184, 0.28))',
-                              }}
-                            >
+                            <div className="quick-switch-bezel relative flex h-full w-full items-center justify-center rounded-full border border-dashed p-1.5">
                               {/* Inner dial surface */}
-                              <div
-                                className="relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-full border transition-all duration-300 group-hover:scale-[1.02]"
-                                style={{
-                                  background: isOn
-                                    ? 'light-dark(radial-gradient(circle at 50% 38%, #fffbeb 0%, #fef9c3 100%), radial-gradient(circle at 50% 38%, #2b2416 0%, #161822 100%))'
-                                    : 'light-dark(radial-gradient(circle at 50% 35%, #ffffff 0%, #f1f5f9 100%), radial-gradient(circle at 50% 35%, #232038 0%, #161526 100%))',
-                                  borderColor: isOn
-                                    ? 'light-dark(rgba(245, 158, 11, 0.45), rgba(250, 204, 21, 0.35))'
-                                    : 'light-dark(rgba(148, 163, 184, 0.3), rgba(255, 255, 255, 0.07))',
-                                }}
-                              >
+                              <div className="quick-switch-face relative flex h-full w-full flex-col items-center justify-center gap-1 rounded-full border group-hover:scale-[1.02]">
+                                <span className="quick-switch-bulb-halo" aria-hidden="true" />
                                 <Lightbulb
-                                  className="h-8 w-8 transition-all duration-300"
-                                  style={{
-                                    color: isOn
-                                      ? 'light-dark(#eab308, #facc15)'
-                                      : 'light-dark(#94a3b8, #585578)',
-                                    fill: isOn ? 'rgba(250, 204, 21, 0.28)' : 'none',
-                                    filter: isOn
-                                      ? 'drop-shadow(0 0 10px rgba(250, 204, 21, 0.85)) drop-shadow(0 0 20px rgba(245, 158, 11, 0.45))'
-                                      : 'none',
-                                  }}
+                                  className="quick-switch-bulb relative h-8 w-8"
                                   aria-hidden="true"
                                 />
-                                <span
-                                  className="text-[11px] font-medium tracking-wide transition-colors"
-                                  style={{
-                                    color: isOn
-                                      ? 'light-dark(#b45309, #fde047)'
-                                      : 'light-dark(#64748b, #7f7ca3)',
-                                  }}
-                                >
+                                <span className="quick-switch-label relative text-[11px] font-medium tracking-wide">
                                   {isOn ? 'On' : 'Off'}
                                 </span>
                               </div>
