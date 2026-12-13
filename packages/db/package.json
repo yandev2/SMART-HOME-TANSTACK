@@ -15,7 +15,8 @@
     "test": "vitest run src",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/migrate.ts",
-    "db:seed": "tsx src/seed.ts"
+    "db:seed": "tsx src/seed.ts",
+    "db:seed:demo": "tsx src/userDemoSeed.ts"
   },
   "dependencies": {
     "@repo/env": "workspace:*",

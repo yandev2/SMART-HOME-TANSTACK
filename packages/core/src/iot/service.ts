@@ -51,6 +51,9 @@ export function parseOfflinePowerUpdate(rawBody: string): boolean | null {
 }
 
 export async function syncRelayController(token: string, updates: readonly PinUpdateInput[]) {
+  if (!token || token.length < 16 || token.length > 128) {
+    throw new UnauthorizedError('Invalid device token');
+  }
   const db = getDb();
   const rows = await db
     .select({
@@ -73,7 +76,13 @@ export async function syncRelayController(token: string, updates: readonly PinUp
         db
           .update(devices)
           .set({ isOn: item.on, updatedAt: new Date() })
-          .where(and(eq(devices.controllerId, controller.id), eq(devices.gpioPin, item.pin))),
+          .where(
+            and(
+              eq(devices.userId, controller.userId),
+              eq(devices.controllerId, controller.id),
+              eq(devices.gpioPin, item.pin),
+            ),
+          ),
       ),
     );
     realtimeBus.emitChange(controller.userId, 'devices');
@@ -97,7 +106,7 @@ export async function syncRelayController(token: string, updates: readonly PinUp
         activeLow: devices.activeLow,
       })
       .from(devices)
-      .where(eq(devices.controllerId, controller.id))
+      .where(and(eq(devices.userId, controller.userId), eq(devices.controllerId, controller.id)))
       .orderBy(asc(devices.gpioPin)),
   ]);
 
@@ -116,6 +125,9 @@ export async function syncRelayController(token: string, updates: readonly PinUp
 }
 
 export async function syncWledController(token: string, offlineOn: boolean | null) {
+  if (!token || token.length < 16 || token.length > 128) {
+    throw new UnauthorizedError('Invalid WLED device token');
+  }
   const db = getDb();
   const rows = await db.select().from(wledDevices).where(eq(wledDevices.apiToken, token)).limit(1);
 

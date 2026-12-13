@@ -74,6 +74,8 @@ function AssistantDashboardPage() {
   const cancelledSpeechRef = useRef(false);
   const autoStopTimerRef = useRef<number | null>(null);
   const deviceHintsRef = useRef<string[]>([]);
+  const lastVoiceSubmitRef = useRef<{ text: string; atMs: number }>({ text: '', atMs: 0 });
+  const voiceSettingsLoadedRef = useRef<VoiceSettings | undefined>(undefined);
 
   const chatQuery = useQuery({
     queryKey: ['chat-history'],
@@ -116,13 +118,18 @@ function AssistantDashboardPage() {
   });
 
   const profile = profileQuery.data?.profile;
+  const loadedVoiceSettings = voiceQuery.data?.settings;
   const voiceSettings =
-    voiceQuery.data?.settings ?? getDefaultVoiceSettings(profile?.gender ?? 'laki-laki');
+    loadedVoiceSettings ?? getDefaultVoiceSettings(profile?.gender ?? 'laki-laki');
   const devices = devicesQuery.data?.items ?? [];
   const rooms = roomsQuery.data?.items ?? [];
   const presets = presetsQuery.data?.items ?? [];
   const wleds = wledQuery.data?.items ?? [];
   const messages = chatQuery.data?.messages ?? [];
+
+  useEffect(() => {
+    voiceSettingsLoadedRef.current = loadedVoiceSettings;
+  }, [loadedVoiceSettings]);
 
   const deviceHints = useMemo(() => {
     const hints: string[] = [];
@@ -237,7 +244,9 @@ function AssistantDashboardPage() {
     setStatusText('Menghubungi Gemini...');
 
     let receivedAudio = false;
+    let handledDone = false;
     let finalReplyText = '';
+    const activeVoice = voiceSettingsLoadedRef.current ?? loadedVoiceSettings;
 
     try {
       const res = await fetch(resolveApiUrl('/api/chat'), {
@@ -247,9 +256,13 @@ function AssistantDashboardPage() {
         body: JSON.stringify({
           message: text,
           voiceMode: useVoiceReply,
-          geminiVoice: voiceSettings.geminiVoice,
-          voicePitch: voiceSettings.pitch,
-          voiceRate: voiceSettings.rate,
+          ...(activeVoice
+            ? {
+                geminiVoice: activeVoice.geminiVoice,
+                voicePitch: activeVoice.pitch,
+                voiceRate: activeVoice.rate,
+              }
+            : {}),
         }),
       });
 
@@ -289,6 +302,9 @@ function AssistantDashboardPage() {
             setEmotion(payload.emotion);
           } else if (payload.type === 'reset_stream') {
             setStreamingReply('');
+            finalReplyText = '';
+            receivedAudio = false;
+            geminiVoicePlayer.stop();
           } else if (payload.type === 'delta' && payload.text) {
             setStatusText(null);
             finalReplyText += payload.text;
@@ -306,12 +322,14 @@ function AssistantDashboardPage() {
             geminiVoicePlayer.enqueuePcmChunk(
               payload.data,
               payload.sampleRate ?? 24000,
-              voiceSettings.warmEq,
-              voiceSettings.pitch,
+              activeVoice?.warmEq ?? voiceSettings.warmEq,
+              activeVoice?.pitch ?? voiceSettings.pitch,
             );
           } else if (payload.type === 'error' && payload.error) {
             setErrorMsg(payload.error);
           } else if (payload.type === 'done') {
+            if (handledDone) continue;
+            handledDone = true;
             setStatusText(null);
             setStreamingReply('');
             setStreamingActions([]);
@@ -321,10 +339,10 @@ function AssistantDashboardPage() {
                 .speakViaGeminiTts({
                   text: replyText,
                   gender: profile?.gender ?? 'laki-laki',
-                  geminiVoice: voiceSettings.geminiVoice,
-                  pitch: voiceSettings.pitch,
-                  rate: voiceSettings.rate,
-                  warmEq: voiceSettings.warmEq,
+                  geminiVoice: activeVoice?.geminiVoice,
+                  pitch: activeVoice?.pitch,
+                  rate: activeVoice?.rate,
+                  warmEq: activeVoice?.warmEq ?? voiceSettings.warmEq,
                 })
                 .catch((err) => {
                   setErrorMsg(err instanceof Error ? err.message : 'Gemini TTS gagal.');
@@ -475,7 +493,14 @@ function AssistantDashboardPage() {
       setLiveTranscript('');
       if (spoken) {
         submittedSpeechRef.current = true;
-        void sendMessage(spoken, true);
+        const nowMs = Date.now();
+        const isDuplicateBurst =
+          lastVoiceSubmitRef.current.text.toLowerCase() === spoken.toLowerCase() &&
+          nowMs - lastVoiceSubmitRef.current.atMs < 4000;
+        if (!isDuplicateBurst) {
+          lastVoiceSubmitRef.current = { text: spoken, atMs: nowMs };
+          void sendMessage(spoken, true);
+        }
       }
     };
 
@@ -753,9 +778,9 @@ function AssistantDashboardPage() {
                             .speakViaGeminiTts({
                               text: m.content,
                               gender: profile?.gender ?? 'laki-laki',
-                              geminiVoice: voiceSettings.geminiVoice,
-                              pitch: voiceSettings.pitch,
-                              rate: voiceSettings.rate,
+                              geminiVoice: loadedVoiceSettings?.geminiVoice,
+                              pitch: loadedVoiceSettings?.pitch,
+                              rate: loadedVoiceSettings?.rate,
                               warmEq: voiceSettings.warmEq,
                             })
                             .catch((err) => {

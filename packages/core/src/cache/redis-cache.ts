@@ -7,10 +7,34 @@ interface MemoryEntry {
   expiresAt: number;
 }
 
+const MAX_MEMORY_ENTRIES = 10_000;
+
 class CacheService {
   private redis: Redis | null = null;
   private memory = new Map<string, MemoryEntry>();
   private initialized = false;
+
+  private pruneMemoryIfNeeded(now = Date.now()): void {
+    if (this.memory.size < MAX_MEMORY_ENTRIES) return;
+    for (const [k, entry] of this.memory.entries()) {
+      if (now > entry.expiresAt) {
+        this.memory.delete(k);
+      }
+    }
+    while (this.memory.size >= MAX_MEMORY_ENTRIES) {
+      const oldestKey = this.memory.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.memory.delete(oldestKey);
+    }
+  }
+
+  private setMemoryEntry(key: string, entry: MemoryEntry): void {
+    this.pruneMemoryIfNeeded();
+    if (this.memory.has(key)) {
+      this.memory.delete(key);
+    }
+    this.memory.set(key, entry);
+  }
 
   private ensureInit(): void {
     if (this.initialized) return;
@@ -69,7 +93,7 @@ class CacheService {
         // fallback to memory
       }
     }
-    this.memory.set(key, {
+    this.setMemoryEntry(key, {
       value: serialized,
       expiresAt: Date.now() + ttlSeconds * 1000,
     });
@@ -103,7 +127,7 @@ class CacheService {
     const now = Date.now();
     const existing = this.memory.get(key);
     if (!existing || now > existing.expiresAt) {
-      this.memory.set(key, { value: '1', expiresAt: now + windowSeconds * 1000 });
+      this.setMemoryEntry(key, { value: '1', expiresAt: now + windowSeconds * 1000 });
       return 1;
     }
     const next = Number(existing.value) + 1;
@@ -127,7 +151,7 @@ class CacheService {
     if (existing && now <= existing.expiresAt) {
       return false;
     }
-    this.memory.set(key, {
+    this.setMemoryEntry(key, {
       value: '1',
       expiresAt: now + ttl * 1000,
     });

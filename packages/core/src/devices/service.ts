@@ -1,7 +1,23 @@
 import type { DeviceDto } from '@repo/contracts';
 import { NotFoundError } from '../common/errors.js';
+import { findControllerById } from '../controllers/dal.js';
 import { realtimeBus } from '../realtime/event-bus.js';
+import { findRoomById } from '../rooms/dal.js';
 import { deleteDeviceById, insertDevice, listDevicesByUser, updateDeviceRecord } from './dal.js';
+
+async function assertDeviceForeignOwnership(
+  userId: string,
+  refs: { roomId?: string | null | undefined; controllerId?: string | null | undefined },
+): Promise<void> {
+  if (refs.roomId) {
+    const room = await findRoomById(userId, refs.roomId);
+    if (!room) throw new NotFoundError('Ruangan tidak ditemukan.');
+  }
+  if (refs.controllerId) {
+    const controller = await findControllerById(userId, refs.controllerId);
+    if (!controller) throw new NotFoundError('NodeMCU controller tidak ditemukan.');
+  }
+}
 
 function toDto(row: Awaited<ReturnType<typeof listDevicesByUser>>[number]): DeviceDto {
   return {
@@ -35,6 +51,11 @@ export async function createDevice(
     isOn?: boolean | undefined;
   },
 ): Promise<DeviceDto> {
+  await assertDeviceForeignOwnership(userId, {
+    roomId: input.roomId,
+    controllerId: input.controllerId,
+  });
+
   const created = await insertDevice({
     userId,
     name: input.name.trim(),
@@ -62,6 +83,11 @@ export async function updateDevice(
     isOn?: boolean | undefined;
   },
 ): Promise<DeviceDto> {
+  await assertDeviceForeignOwnership(userId, {
+    roomId: patch.roomId,
+    controllerId: patch.controllerId,
+  });
+
   const cleanPatch: Parameters<typeof updateDeviceRecord>[2] = {};
   if (patch.name !== undefined) cleanPatch.name = patch.name.trim();
   if (patch.roomId !== undefined) cleanPatch.roomId = patch.roomId;

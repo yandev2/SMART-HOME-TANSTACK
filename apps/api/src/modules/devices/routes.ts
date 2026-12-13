@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createDeviceSchema, updateDeviceSchema } from '@repo/contracts';
 import { createDevice, deleteDevice, listDevices, updateDevice } from '@repo/core';
 import { requireAuth, type AppEnv } from '../../middleware/auth.js';
+import { requireUuidParam } from '../../middleware/security.js';
 
 export const devicesRoutes = new Hono<AppEnv>();
 devicesRoutes.use('*', requireAuth);
@@ -19,13 +20,15 @@ devicesRoutes.post('/', async (c) => {
 });
 
 devicesRoutes.patch('/:id', async (c) => {
+  const id = requireUuidParam(c, 'id');
   const body = await c.req.json().catch(() => null);
   const input = updateDeviceSchema.parse(body);
-  const item = await updateDevice(c.get('user').id, c.req.param('id'), input);
+  const item = await updateDevice(c.get('user').id, id, input);
   return c.json({ item });
 });
 
 devicesRoutes.delete('/:id', async (c) => {
-  await deleteDevice(c.get('user').id, c.req.param('id'));
+  const id = requireUuidParam(c, 'id');
+  await deleteDevice(c.get('user').id, id);
   return c.json({ ok: true });
 });

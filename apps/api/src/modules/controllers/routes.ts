@@ -8,6 +8,7 @@ import {
   renameController,
 } from '@repo/core';
 import { requireAuth, type AppEnv } from '../../middleware/auth.js';
+import { requireUuidParam } from '../../middleware/security.js';
 
 export const controllersRoutes = new Hono<AppEnv>();
 controllersRoutes.use('*', requireAuth);
@@ -25,18 +26,21 @@ controllersRoutes.post('/', async (c) => {
 });
 
 controllersRoutes.patch('/:id', async (c) => {
+  const id = requireUuidParam(c, 'id');
   const body = await c.req.json().catch(() => null);
   const input = updateControllerSchema.parse(body);
-  const item = await renameController(c.get('user').id, c.req.param('id'), input.name);
+  const item = await renameController(c.get('user').id, id, input.name);
   return c.json({ item });
 });
 
 controllersRoutes.post('/:id/regenerate-token', async (c) => {
-  const item = await regenerateControllerToken(c.get('user').id, c.req.param('id'));
+  const id = requireUuidParam(c, 'id');
+  const item = await regenerateControllerToken(c.get('user').id, id);
   return c.json({ item });
 });
 
 controllersRoutes.delete('/:id', async (c) => {
-  await deleteController(c.get('user').id, c.req.param('id'));
+  const id = requireUuidParam(c, 'id');
+  await deleteController(c.get('user').id, id);
   return c.json({ ok: true });
 });

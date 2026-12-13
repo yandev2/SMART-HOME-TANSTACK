@@ -183,6 +183,7 @@ class GeminiVoicePlayer {
     source.onended = () => {
       this.activeSources.delete(source);
       if (this.activeSources.size === 0) {
+        this.nextStartTime = 0;
         this.callbacks.onAnalyser?.(null);
         this.callbacks.onEnd?.();
       }
@@ -195,9 +196,9 @@ class GeminiVoicePlayer {
   async speakViaGeminiTts(params: {
     text: string;
     gender: 'laki-laki' | 'perempuan';
-    geminiVoice: string;
-    pitch: number;
-    rate: number;
+    geminiVoice?: string | undefined;
+    pitch?: number | undefined;
+    rate?: number | undefined;
     warmEq?: boolean;
   }): Promise<void> {
     this.stop();
@@ -214,9 +215,9 @@ class GeminiVoicePlayer {
         body: JSON.stringify({
           text: params.text,
           gender: params.gender,
-          geminiVoice: params.geminiVoice,
-          pitch: params.pitch,
-          rate: params.rate,
+          ...(params.geminiVoice ? { geminiVoice: params.geminiVoice } : {}),
+          ...(typeof params.pitch === 'number' ? { pitch: params.pitch } : {}),
+          ...(typeof params.rate === 'number' ? { rate: params.rate } : {}),
         }),
       });
 
@@ -242,7 +243,7 @@ class GeminiVoicePlayer {
       if (this.analyser) {
         const inputNode = this.buildAudioChain(ctx, this.analyser, {
           warmEq: params.warmEq ?? true,
-          pitch: params.pitch,
+          pitch: params.pitch ?? 0,
         });
         source.connect(inputNode);
         this.callbacks.onAnalyser?.(this.analyser);

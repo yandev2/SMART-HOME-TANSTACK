@@ -11,6 +11,7 @@ import {
 } from '@google/genai';
 import {
   ALLOWED_GEMINI_VOICE_SET,
+  GEMINI_VOICE_OPTIONS,
   clampWledByte,
   formatGpioLabel,
   formatWledGpioLabel,
@@ -72,6 +73,7 @@ export interface StreamAssistantParams {
   readonly wledDevices: WledDeviceDto[];
   readonly wledPresets: readonly WledPresetDto[];
   readonly schedules: DeviceScheduleDto[];
+  readonly abortSignal?: AbortSignal | undefined;
   readonly onStatus?: (text: string) => void;
   readonly onTextDelta?: (text: string) => void;
   readonly onActions?: (actions: ActionLogDto[]) => void;
@@ -532,6 +534,12 @@ const functionDeclarations: FunctionDeclaration[] = [
   },
 ];
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_REGEX.test(value);
+}
+
 function resolveHardwareStatus(
   controllerId: string | null,
   controllerMap: Map<string, ControllerDto>,
@@ -637,7 +645,10 @@ async function executeToolCall(
   }
 
   if (call.name === 'activate_preset') {
-    const presetId = String(args.preset_id ?? '');
+    const presetId = String(args.preset_id ?? '').trim();
+    if (!isUuid(presetId)) {
+      return { result: { ok: false, error: 'ID preset tidak valid.' }, actions: [] };
+    }
     const { preset, actions } = await executePresetActivation(ctx.userId, presetId);
     const freshDevices = await listDevices(ctx.userId);
     ctx.devices.splice(0, ctx.devices.length, ...freshDevices);
@@ -732,9 +743,16 @@ async function executeToolCall(
   }
 
   if (call.name === 'activate_wled_preset') {
-    const presetId = String(args.preset_id ?? '');
-    const targetWledId =
-      typeof args.wled_id === 'string' && args.wled_id ? args.wled_id : undefined;
+    const presetId = String(args.preset_id ?? '').trim();
+    if (!isUuid(presetId)) {
+      return { result: { ok: false, error: 'ID preset WLED tidak valid.' }, actions: [] };
+    }
+    const rawTargetWledId =
+      typeof args.wled_id === 'string' && args.wled_id.trim() ? args.wled_id.trim() : undefined;
+    if (rawTargetWledId && !isUuid(rawTargetWledId)) {
+      return { result: { ok: false, error: 'ID WLED target tidak valid.' }, actions: [] };
+    }
+    const targetWledId = rawTargetWledId;
     const { preset, updatedDevices } = await activateWledPreset(ctx.userId, presetId, targetWledId);
     const freshWled = await listWledDevices(ctx.userId);
     ctx.wledDevices.splice(0, ctx.wledDevices.length, ...freshWled);
@@ -935,7 +953,10 @@ async function executeToolCall(
   }
 
   if (call.name === 'update_device_schedule') {
-    const scheduleId = String(args.schedule_id ?? '');
+    const scheduleId = String(args.schedule_id ?? '').trim();
+    if (!isUuid(scheduleId)) {
+      return { result: { ok: false, error: 'ID jadwal tidak valid.' }, actions: [] };
+    }
     const patch: Parameters<typeof updateDeviceSchedule>[2] = {};
     if (typeof args.name === 'string' && args.name.trim()) patch.name = args.name.trim();
     if (typeof args.is_enabled === 'boolean') patch.isEnabled = args.is_enabled;
@@ -982,7 +1003,10 @@ async function executeToolCall(
   }
 
   if (call.name === 'delete_device_schedule') {
-    const scheduleId = String(args.schedule_id ?? '');
+    const scheduleId = String(args.schedule_id ?? '').trim();
+    if (!isUuid(scheduleId)) {
+      return { result: { ok: false, error: 'ID jadwal tidak valid.' }, actions: [] };
+    }
     const target = ctx.schedules.find((s) => s.id === scheduleId);
     await deleteDeviceSchedule(ctx.userId, scheduleId);
     const idx = ctx.schedules.findIndex((s) => s.id === scheduleId);
@@ -1033,11 +1057,17 @@ export async function streamSmartHomeAssistant(
   let finalReply = '';
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    if (params.abortSignal?.aborted) break;
+    const roundSignal = params.abortSignal
+      ? AbortSignal.any([params.abortSignal, AbortSignal.timeout(45_000)])
+      : AbortSignal.timeout(45_000);
+
     const responseStream = await ai.models.generateContentStream({
       model: MODEL_ID,
       contents,
       config: {
         systemInstruction,
+        abortSignal: roundSignal,
         thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
         tools: [{ functionDeclarations }],
       },
@@ -1116,8 +1146,18 @@ export async function streamSmartHomeLiveAssistant(
   params: LiveAssistantParams,
 ): Promise<AssistantRunResult> {
   const ai = new GoogleGenAI({ apiKey: params.apiKey, apiVersion: 'v1beta' });
+  const defaults = getDefaultVoiceSettings(params.assistantProfile.gender);
+  const voiceName =
+    params.geminiVoice && ALLOWED_GEMINI_VOICE_SET.has(params.geminiVoice)
+      ? params.geminiVoice
+      : defaults.geminiVoice;
+  const selectedVoiceMeta = GEMINI_VOICE_OPTIONS.find((v) => v.id === voiceName);
+  const effectiveProfile: AssistantProfile = selectedVoiceMeta
+    ? { ...params.assistantProfile, gender: selectedVoiceMeta.gender }
+    : params.assistantProfile;
+
   const baseSystemInstruction = buildSystemInstruction(
-    params.assistantProfile,
+    effectiveProfile,
     params.rooms,
     params.controllers,
     params.devices,
@@ -1168,19 +1208,13 @@ export async function streamSmartHomeLiveAssistant(
   const systemInstruction = `${baseSystemInstruction}
 
 MODE SUARA REAL-TIME (GEMINI LIVE NATIVE AUDIO):
-- Kamu sedang berbicara langsung dengan suara ke user sebagai ${params.assistantProfile.name}.
+- Kamu sedang berbicara langsung dengan suara ke user sebagai ${effectiveProfile.name}.
 - Jawab dengan 1-2 kalimat singkat, padat, ekspresif, dan langsung ke inti (hindari bullet points atau daftar markdown panjang agar terdengar natural di telinga).
 - Pengaturan Tuning Vokal User: ${pitchHint}${rateHint ? ` ${rateHint}` : ''}${
     recentHistoryLines
       ? `\n\nKONTEKS RIWAYAT OBROLAN TERAKHIR (Gunakan sebagai referensi jika user menyambung kalimat sebelumnya):\n${recentHistoryLines}`
       : ''
   }`;
-
-  const defaults = getDefaultVoiceSettings(params.assistantProfile.gender);
-  const voiceName =
-    params.geminiVoice && ALLOWED_GEMINI_VOICE_SET.has(params.geminiVoice)
-      ? params.geminiVoice
-      : defaults.geminiVoice;
 
   const liveFunctionDeclarations: FunctionDeclaration[] = functionDeclarations.map((fn) => ({
     ...fn,
@@ -1189,33 +1223,61 @@ MODE SUARA REAL-TIME (GEMINI LIVE NATIVE AUDIO):
 
   const allActions: ActionLogDto[] = [];
   let finalReply = '';
+  let audioChunkCount = 0;
+  let pendingTools = 0;
   const promptText = params.message;
 
   await new Promise<void>((resolve, reject) => {
     let settled = false;
     let sessionRef: Awaited<ReturnType<typeof ai.live.connect>> | null = null;
+    let timeout: ReturnType<typeof setTimeout> | undefined = undefined;
+    let finishTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
     const finish = (err?: unknown) => {
       if (settled) return;
       settled = true;
+      if (finishTimer) {
+        clearTimeout(finishTimer);
+        finishTimer = undefined;
+      }
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = undefined;
+      }
+      params.abortSignal?.removeEventListener('abort', onAbort);
       try {
         sessionRef?.close();
       } catch {
         // ignore
       }
+      sessionRef = null;
       if (err) reject(err);
       else resolve();
     };
 
-    const timeout = setTimeout(() => {
-      finish(new Error('Gemini Live timeout.'));
+    const onAbort = () => {
+      finish(new Error('Permintaan dibatalkan oleh klien.'));
+    };
+
+    if (params.abortSignal?.aborted) {
+      finish(new Error('Permintaan dibatalkan oleh klien.'));
+      return;
+    }
+    params.abortSignal?.addEventListener('abort', onAbort, { once: true });
+
+    timeout = setTimeout(() => {
+      if (audioChunkCount > 0 || finalReply.trim().length > 0 || allActions.length > 0) {
+        finish();
+      } else {
+        finish(new Error('Gemini Live timeout.'));
+      }
     }, 25_000);
 
     ai.live
       .connect({
         model: LIVE_MODEL_ID,
         config: {
-          systemInstruction,
+          systemInstruction: { parts: [{ text: systemInstruction }] },
           responseModalities: [Modality.AUDIO],
           outputAudioTranscription: {},
           speechConfig: {
@@ -1225,79 +1287,129 @@ MODE SUARA REAL-TIME (GEMINI LIVE NATIVE AUDIO):
         },
         callbacks: {
           onopen: () => {
+            if (settled) return;
             params.onStatus?.('Terhubung ke Gemini Live Voice...');
           },
           onmessage: async (msg) => {
-            if (msg.toolCall?.functionCalls) {
-              params.onStatus?.('Menjalankan perintah perangkat...');
-              const responses: { id?: string; name: string; response: Record<string, unknown> }[] =
-                [];
-              const roundActions: ActionLogDto[] = [];
-              for (const call of msg.toolCall.functionCalls) {
-                const { result, actions } = await executeToolCall(call, {
-                  userId: params.userId,
-                  rooms: params.rooms,
-                  controllers: params.controllers,
-                  devices: params.devices,
-                  presets: params.presets,
-                  wledDevices: params.wledDevices,
-                  wledPresets: params.wledPresets,
-                  schedules: params.schedules,
-                });
-                if (actions.length > 0) {
-                  allActions.push(...actions);
-                  roundActions.push(...actions);
+            if (settled) return;
+
+            try {
+              const incomingCalls = msg.toolCall?.functionCalls;
+              if (incomingCalls && incomingCalls.length > 0) {
+                pendingTools += 1;
+                if (finishTimer) {
+                  clearTimeout(finishTimer);
+                  finishTimer = undefined;
                 }
-                responses.push({
-                  ...(call.id ? { id: call.id } : {}),
-                  name: call.name ?? 'tool',
-                  response: result,
-                });
+                params.onStatus?.('Menjalankan perintah perangkat...');
+                const responses: {
+                  id?: string;
+                  name: string;
+                  response: Record<string, unknown>;
+                }[] = [];
+                const roundActions: ActionLogDto[] = [];
+                for (const call of incomingCalls) {
+                  const { result, actions } = await executeToolCall(call, {
+                    userId: params.userId,
+                    rooms: params.rooms,
+                    controllers: params.controllers,
+                    devices: params.devices,
+                    presets: params.presets,
+                    wledDevices: params.wledDevices,
+                    wledPresets: params.wledPresets,
+                    schedules: params.schedules,
+                  });
+                  if (actions.length > 0) {
+                    allActions.push(...actions);
+                    roundActions.push(...actions);
+                  }
+                  responses.push({
+                    ...(call.id ? { id: call.id } : {}),
+                    name: call.name ?? 'tool',
+                    response: result,
+                  });
+                }
+                if (roundActions.length > 0) {
+                  params.onActions?.(roundActions);
+                }
+                if (!settled && sessionRef) {
+                  sessionRef.sendToolResponse({ functionResponses: responses });
+                }
+                pendingTools = Math.max(0, pendingTools - 1);
+                return;
               }
-              if (roundActions.length > 0) {
-                params.onActions?.(roundActions);
+
+              const serverContent = msg.serverContent;
+              if (serverContent?.outputTranscription?.text) {
+                const delta = serverContent.outputTranscription.text;
+                finalReply += delta;
+                params.onTextDelta?.(delta);
               }
-              sessionRef?.sendToolResponse({ functionResponses: responses });
-            }
 
-            const serverContent = msg.serverContent;
-            if (serverContent?.outputTranscription?.text) {
-              const delta = serverContent.outputTranscription.text;
-              finalReply += delta;
-              params.onTextDelta?.(delta);
-            }
-
-            const parts = serverContent?.modelTurn?.parts ?? [];
-            for (const part of parts) {
-              if (part.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/pcm')) {
-                params.onAudioChunk?.(part.inlineData.data, 24000);
+              const parts = serverContent?.modelTurn?.parts ?? [];
+              for (const part of parts) {
+                const b64 = part.inlineData?.data;
+                const mime = (part.inlineData?.mimeType ?? '').toLowerCase();
+                if (
+                  b64 &&
+                  (!mime || mime.startsWith('audio/pcm') || mime.startsWith('audio/l16'))
+                ) {
+                  const rateMatch = /rate=(\d+)/.exec(mime);
+                  const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+                  audioChunkCount += 1;
+                  params.onAudioChunk?.(b64, sampleRate);
+                }
               }
-            }
 
-            if (serverContent?.turnComplete) {
-              clearTimeout(timeout);
-              finish();
+              if (
+                pendingTools === 0 &&
+                (serverContent?.generationComplete || serverContent?.turnComplete)
+              ) {
+                if (serverContent?.turnComplete) {
+                  finish();
+                } else if ((audioChunkCount > 0 || finalReply.trim().length > 0) && !finishTimer) {
+                  finishTimer = setTimeout(() => {
+                    if (pendingTools === 0) {
+                      finish();
+                    }
+                  }, 80);
+                }
+              }
+            } catch (handlerErr) {
+              finish(handlerErr);
             }
           },
           onerror: (err) => {
-            clearTimeout(timeout);
-            finish(err instanceof Error ? err : new Error('Gemini Live WebSocket error'));
+            if (settled) return;
+            if (audioChunkCount > 0 || finalReply.trim().length > 0) {
+              finish();
+            } else {
+              finish(err instanceof Error ? err : new Error('Gemini Live WebSocket error'));
+            }
           },
           onclose: () => {
-            clearTimeout(timeout);
-            finish();
+            if (settled) return;
+            if (audioChunkCount > 0 || finalReply.trim().length > 0 || allActions.length > 0) {
+              finish();
+            } else {
+              finish(new Error('Sesi Gemini Live tertutup sebelum selesai.'));
+            }
           },
         },
       })
       .then((session) => {
+        if (settled) {
+          try {
+            session.close();
+          } catch {
+            // ignore
+          }
+          return;
+        }
         sessionRef = session;
-        session.sendClientContent({
-          turns: [{ role: 'user', parts: [{ text: promptText }] }],
-          turnComplete: true,
-        });
+        session.sendRealtimeInput({ text: promptText });
       })
       .catch((err) => {
-        clearTimeout(timeout);
         finish(err);
       });
   });

@@ -1,4 +1,9 @@
-import type { ActionLogDto, AvatarEmotion, ChatMessageDto } from '@repo/contracts';
+import {
+  ALLOWED_GEMINI_VOICE_SET,
+  type ActionLogDto,
+  type AvatarEmotion,
+  type ChatMessageDto,
+} from '@repo/contracts';
 import { logger } from '@repo/logger';
 import { ValidationError } from '../common/errors.js';
 import { listControllers } from '../controllers/index.js';
@@ -55,6 +60,7 @@ export async function streamAssistantChat(
     geminiVoice?: string | undefined;
     voicePitch?: number | undefined;
     voiceRate?: number | undefined;
+    abortSignal?: AbortSignal | undefined;
   },
   sendEvent: (payload: Record<string, unknown>) => void,
 ): Promise<void> {
@@ -89,7 +95,10 @@ export async function streamAssistantChat(
     listChatMessages(userId, 10),
   ]);
 
-  const resolvedGeminiVoice = input.geminiVoice ?? savedVoiceSettings.geminiVoice;
+  const resolvedGeminiVoice =
+    input.geminiVoice && ALLOWED_GEMINI_VOICE_SET.has(input.geminiVoice)
+      ? input.geminiVoice
+      : savedVoiceSettings.geminiVoice;
   const resolvedVoicePitch = input.voicePitch ?? savedVoiceSettings.pitch;
   const resolvedVoiceRate = input.voiceRate ?? savedVoiceSettings.rate;
 
@@ -160,6 +169,7 @@ export async function streamAssistantChat(
             wledDevices,
             wledPresets,
             schedules,
+            abortSignal: input.abortSignal,
             onStatus: (text) => sendEvent({ type: 'status', text }),
             onActions: (actions: ActionLogDto[]) => {
               emittedOutput = true;
@@ -205,6 +215,7 @@ export async function streamAssistantChat(
             wledDevices,
             wledPresets,
             schedules,
+            abortSignal: input.abortSignal,
             onStatus: (text) => sendEvent({ type: 'status', text }),
             onActions: (actions) => {
               emittedOutput = true;
@@ -231,6 +242,7 @@ export async function streamAssistantChat(
           wledDevices,
           wledPresets,
           schedules,
+          abortSignal: input.abortSignal,
           onStatus: (text) => sendEvent({ type: 'status', text }),
           onActions: (actions) => {
             emittedOutput = true;

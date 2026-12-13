@@ -4,6 +4,7 @@ export {
   invalidateUserSessionCaches,
   loginUser,
   logoutSessionToken,
+  revokeAllUserSessions,
   toAuthUserDto,
   updateMyProfile,
   type SessionContext,

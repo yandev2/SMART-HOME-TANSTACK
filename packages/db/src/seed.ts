@@ -1,14 +1,9 @@
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { logger } from '@repo/logger';
 import { createDbClient } from './client.js';
 import { controllers, devices, rooms, userSettings, users, wledDevices } from './schema/tables.js';
-
-function hashDemoPassword(password: string): string {
-  const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(password, salt, 64).toString('hex');
-  return `scrypt$${salt}$${derived}`;
-}
+import { hashScryptPassword } from './seed-helpers.js';
 
 async function seed() {
   const { db, sqlClient } = createDbClient(2);
@@ -34,7 +29,7 @@ async function seed() {
         .insert(users)
         .values({
           email: demoEmail,
-          passwordHash: hashDemoPassword('SmartHome123!'),
+          passwordHash: hashScryptPassword('SmartHome123!'),
           fullName: 'Owner Smart Home',
           role: 'superadmin',
           isActive: true,

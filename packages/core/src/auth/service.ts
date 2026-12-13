@@ -16,7 +16,9 @@ import {
   ValidationError,
 } from '../common/errors.js';
 import {
+  deleteExpiredSessions,
   deleteSessionByTokenHash,
+  deleteUserSessions,
   findUserByEmail,
   findUserById,
   findValidSessionByTokenHash,
@@ -113,6 +115,17 @@ export async function invalidateUserSessionCaches(userId: string): Promise<void>
   await Promise.all(rows.map((r) => cacheService.del(sessionCacheKey(r.tokenHash))));
 }
 
+export async function revokeAllUserSessions(userId: string, keepSessionId?: string): Promise<void> {
+  await invalidateUserSessionCaches(userId);
+  await deleteUserSessions(userId, keepSessionId);
+}
+
+async function maybePurgeExpiredSessions(): Promise<void> {
+  const acquired = await cacheService.acquireLock('auth:sessions:purge-lock', 3600);
+  if (!acquired) return;
+  await deleteExpiredSessions().catch(() => undefined);
+}
+
 export async function loginUser(
   input: LoginInput,
   meta: { userAgent: string | null; ipAddress: string | null },
@@ -142,6 +155,8 @@ export async function loginUser(
     userAgent: meta.userAgent,
     ipAddress: meta.ipAddress,
   });
+
+  void maybePurgeExpiredSessions();
 
   const userDto = toAuthUserDto(user);
 
@@ -206,6 +221,7 @@ export async function logoutSessionToken(rawToken: string): Promise<void> {
 export async function updateMyProfile(
   userId: string,
   input: UpdateProfileInput,
+  currentSessionId?: string,
 ): Promise<AuthUserDto> {
   const existing = await findUserById(userId);
   if (!existing) {
@@ -242,6 +258,10 @@ export async function updateMyProfile(
     throw new NotFoundError('Akun tidak ditemukan.');
   }
 
-  await invalidateUserSessionCaches(userId);
+  if (passwordHash) {
+    await revokeAllUserSessions(userId, currentSessionId);
+  } else {
+    await invalidateUserSessionCaches(userId);
+  }
   return toAuthUserDto(updated);
 }

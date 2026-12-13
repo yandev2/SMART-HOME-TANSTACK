@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { ZodError } from 'zod';
@@ -7,6 +8,8 @@ import { getDb, sql } from '@repo/db';
 import { serverEnv } from '@repo/env/server';
 import { logger } from '@repo/logger';
 import { requireActiveSubscription, requireAuth } from './middleware/auth.js';
+import { rateLimit } from './middleware/rate-limit.js';
+import { enforceMutationOrigin } from './middleware/security.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { avatarRoutes } from './modules/avatar/routes.js';
@@ -36,7 +39,7 @@ export function createApp() {
     '*',
     cors({
       origin: (origin) => {
-        if (!origin) return allowedOrigins[0] ?? '*';
+        if (!origin) return undefined;
         return allowedOrigins.includes(origin) ? origin : '';
       },
       credentials: true,
@@ -44,6 +47,55 @@ export function createApp() {
       allowHeaders: ['Content-Type', 'Authorization', 'x-device-token'],
     }),
   );
+
+  // Batas ukuran payload HTTP per kategori endpoint (anti-Memory/DoS)
+  const payloadTooLargeHandler = (c: { json: (body: unknown, status: 413) => Response }) =>
+    c.json(
+      {
+        ok: false,
+        error: 'Ukuran payload melebihi batas yang diizinkan.',
+        code: 'PAYLOAD_TOO_LARGE',
+      },
+      413,
+    );
+
+  app.use('/api/iot/*', bodyLimit({ maxSize: 16 * 1024, onError: payloadTooLargeHandler }));
+  app.use(
+    '/api/billing/renew',
+    bodyLimit({ maxSize: 2 * 1024 * 1024, onError: payloadTooLargeHandler }),
+  );
+  app.use(
+    '/api/settings/assistant',
+    bodyLimit({ maxSize: 4 * 1024 * 1024, onError: payloadTooLargeHandler }),
+  );
+  app.use('/api/*', async (c, next) => {
+    if (
+      c.req.path.startsWith('/api/iot/') ||
+      c.req.path === '/api/billing/renew' ||
+      c.req.path === '/api/settings/assistant'
+    ) {
+      await next();
+      return;
+    }
+    return bodyLimit({ maxSize: 256 * 1024, onError: payloadTooLargeHandler })(c, next);
+  });
+
+  // Lapis kedua proteksi CSRF untuk mutasi API cookie-authenticated
+  app.use('/api/*', enforceMutationOrigin(allowedOrigins));
+
+  // Global rate limit fallback untuk API non-IoT
+  const globalApiLimiter = rateLimit({
+    max: serverEnv.RATE_LIMIT_MAX,
+    windowMs: serverEnv.RATE_LIMIT_WINDOW_MS,
+    prefix: 'rl-api-global',
+  });
+  app.use('/api/*', async (c, next) => {
+    if (c.req.path.startsWith('/api/iot/')) {
+      await next();
+      return;
+    }
+    return globalApiLimiter(c, next);
+  });
 
   app.onError((err, c) => {
     if (err instanceof ZodError) {
@@ -61,16 +113,20 @@ export function createApp() {
     return c.json({ ok: true, service: 'smart-home-api', redis: cacheService.isRedisActive() });
   });
 
-  app.get('/health/ready', async (c) => {
-    await getDb().execute(sql`SELECT 1`);
-    return c.json({ ok: true, db: 'connected', redis: cacheService.isRedisActive() });
-  });
+  app.get(
+    '/health/ready',
+    rateLimit({ max: 60, windowMs: 60_000, prefix: 'rl-health-ready' }),
+    async (c) => {
+      await getDb().execute(sql`SELECT 1`);
+      return c.json({ ok: true, db: 'connected', redis: cacheService.isRedisActive() });
+    },
+  );
 
   app.route('/api/auth', authRoutes);
   app.route('/api/admin', adminRoutes);
   app.route('/api/billing', billingRoutes);
 
-  // Guard langganan aktif untuk seluruh endpoint operasional Smart Home & AI
+  // Guard langganan aktif untuk seluruh endpoint operasional Smart Home, AI & Realtime
   for (const protectedPath of [
     '/api/rooms/*',
     '/api/rooms',
@@ -90,6 +146,8 @@ export function createApp() {
     '/api/tts',
     '/api/settings/*',
     '/api/settings',
+    '/api/realtime/*',
+    '/api/realtime',
     '/api/avatar-fetch',
   ]) {
     app.use(protectedPath, requireAuth, requireActiveSubscription);

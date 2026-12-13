@@ -1,3 +1,10 @@
+# Rate limiting & Connection limiting zones (anti-DDoS Layer 7)
+# Catatan: Letakkan blok `limit_*_zone` ini di level `http {}` (mis. /etc/nginx/nginx.conf atau sebelum `server {}`)
+limit_req_zone $binary_remote_addr zone=smart_home_api_general:10m rate=20r/s;
+limit_req_zone $binary_remote_addr zone=smart_home_auth_login:10m rate=5r/m;
+limit_req_zone $binary_remote_addr zone=smart_home_iot_sync:10m rate=15r/s;
+limit_conn_zone $binary_remote_addr zone=smart_home_conn_per_ip:10m;
+
 upstream smart_home_web {
     server 127.0.0.1:3200;
     keepalive 32;
@@ -13,7 +20,11 @@ server {
     listen [::]:80;
     server_name smarthome.domainanda.com;
 
-    client_max_body_size 10m;
+    client_max_body_size 5m;
+    client_header_timeout 15s;
+    client_body_timeout 15s;
+    send_timeout 30s;
+    limit_conn smart_home_conn_per_ip 40;
     server_tokens off;
 
     gzip on;
@@ -21,8 +32,37 @@ server {
     gzip_min_length 1024;
     gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml;
 
+    # Brute-force protection khusus login
+    location = /api/auth/login {
+        limit_req zone=smart_home_auth_login burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://smart_home_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
+
+    # Polling perangkat IoT (ESP8266 Relay & WLED)
+    location /api/iot/ {
+        limit_req zone=smart_home_iot_sync burst=40 nodelay;
+        limit_req_status 429;
+        proxy_pass http://smart_home_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
+
     # SSE Realtime Event Stream (buffering wajib dimatikan agar event perangkat realtime tidak tertahan)
     location /api/realtime {
+        limit_conn smart_home_conn_per_ip 10;
         proxy_pass http://smart_home_api;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
@@ -37,6 +77,8 @@ server {
 
     # Backend API (Hono)
     location /api/ {
+        limit_req zone=smart_home_api_general burst=40 nodelay;
+        limit_req_status 429;
         proxy_pass http://smart_home_api;
         proxy_http_version 1.1;
         proxy_set_header Connection "";

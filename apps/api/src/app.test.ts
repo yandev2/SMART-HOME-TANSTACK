@@ -21,4 +21,30 @@ describe('@repo/api', () => {
     const res = await app.request('/api/iot/sync');
     expect(res.status).toBe(401);
   });
+
+  it('blocks cross-origin state-changing requests (CSRF defense)', async () => {
+    const app = createApp();
+    const res = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil-attacker.example',
+      },
+      body: JSON.stringify({ email: 'a@b.com', password: 'password123' }),
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects oversized payloads on /api/iot/sync with 413', async () => {
+    const app = createApp();
+    const hugeBody = 'a'.repeat(20_000);
+    const res = await app.request('/api/iot/sync', {
+      method: 'POST',
+      headers: {
+        'x-device-token': '0123456789abcdef0123456789abcdef',
+      },
+      body: hugeBody,
+    });
+    expect(res.status).toBe(413);
+  });
 });

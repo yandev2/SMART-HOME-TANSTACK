@@ -21,7 +21,7 @@ class SmartHomeRealtimeBus {
   private publisherInitialized = false;
 
   constructor() {
-    this.emitter.setMaxListeners(200);
+    this.emitter.setMaxListeners(600);
   }
 
   private getPublisher(): Redis | null {

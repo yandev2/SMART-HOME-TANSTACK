@@ -9,9 +9,11 @@ import {
 } from '@repo/contracts';
 import { NotFoundError } from '../common/errors.js';
 import { realtimeBus } from '../realtime/event-bus.js';
+import { findRoomById } from '../rooms/dal.js';
 import {
   deleteWledDeviceById,
   deleteWledPresetById,
+  findWledDeviceById,
   findWledPresetById,
   insertWledDevice,
   insertWledPreset,
@@ -20,6 +22,30 @@ import {
   updateWledDeviceRecord,
   updateWledPresetRecord,
 } from './dal.js';
+
+async function assertWledDeviceOwnership(
+  userId: string,
+  refs: { roomId?: string | null | undefined; activePresetId?: string | null | undefined },
+): Promise<void> {
+  if (refs.roomId) {
+    const room = await findRoomById(userId, refs.roomId);
+    if (!room) throw new NotFoundError('Ruangan tidak ditemukan.');
+  }
+  if (refs.activePresetId) {
+    const preset = await findWledPresetById(userId, refs.activePresetId);
+    if (!preset) throw new NotFoundError('Preset WLED tidak ditemukan.');
+  }
+}
+
+async function assertWledPresetOwnership(
+  userId: string,
+  wledDeviceId?: string | null | undefined,
+): Promise<void> {
+  if (wledDeviceId) {
+    const dev = await findWledDeviceById(userId, wledDeviceId);
+    if (!dev) throw new NotFoundError('Perangkat WLED tidak ditemukan.');
+  }
+}
 
 function toDeviceDto(
   row: Awaited<ReturnType<typeof listWledDevicesByUser>>[number],
@@ -84,6 +110,7 @@ export async function createWledDevice(
   },
 ): Promise<WledDeviceDto> {
   const apiToken = randomBytes(24).toString('hex');
+  await assertWledDeviceOwnership(userId, { roomId: input.roomId });
   const created = await insertWledDevice({
     userId,
     roomId: input.roomId ?? null,
@@ -115,6 +142,10 @@ export async function updateWledDevice(
     activePresetId?: string | null | undefined;
   },
 ): Promise<WledDeviceDto> {
+  await assertWledDeviceOwnership(userId, {
+    roomId: patch.roomId,
+    activePresetId: patch.activePresetId,
+  });
   const cleanPatch: Parameters<typeof updateWledDeviceRecord>[2] = {};
   if (patch.name !== undefined) cleanPatch.name = patch.name.trim();
   if (patch.roomId !== undefined) cleanPatch.roomId = patch.roomId;
@@ -176,6 +207,7 @@ export async function createWledPreset(
     smoothness?: number | undefined;
   },
 ): Promise<WledPresetDto> {
+  await assertWledPresetOwnership(userId, input.wledDeviceId);
   const created = await insertWledPreset({
     userId,
     wledDeviceId: input.wledDeviceId ?? null,
@@ -207,6 +239,7 @@ export async function updateWledPreset(
     smoothness?: number | undefined;
   },
 ): Promise<WledPresetDto> {
+  await assertWledPresetOwnership(userId, patch.wledDeviceId);
   const cleanPatch: Parameters<typeof updateWledPresetRecord>[2] = {};
   if (patch.wledDeviceId !== undefined) cleanPatch.wledDeviceId = patch.wledDeviceId;
   if (patch.name !== undefined) cleanPatch.name = patch.name.trim();
@@ -246,6 +279,9 @@ export async function activateWledPreset(
   const preset = toPresetDto(presetRow);
 
   const allDevices = await listWledDevicesByUser(userId);
+  if (targetDeviceId && !allDevices.some((d) => d.id === targetDeviceId)) {
+    throw new NotFoundError('Perangkat WLED target tidak ditemukan.');
+  }
   const resolvedIds = targetDeviceId
     ? allDevices.filter((d) => d.id === targetDeviceId).map((d) => d.id)
     : preset.wledDeviceId

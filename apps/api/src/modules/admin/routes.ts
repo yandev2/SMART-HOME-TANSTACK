@@ -8,6 +8,7 @@ import {
 import {
   createTenantByAdmin,
   deleteTenantByAdmin,
+  getAdminInvoiceProof,
   getBillingConfig,
   listInvoicesForAdmin,
   listTenantsForAdmin,
@@ -16,6 +17,7 @@ import {
   updateTenantByAdmin,
 } from '@repo/core';
 import { requireAuth, requireSuperadmin, type AppEnv } from '../../middleware/auth.js';
+import { requireUuidParam } from '../../middleware/security.js';
 
 export const adminRoutes = new Hono<AppEnv>();
 adminRoutes.use('*', requireAuth, requireSuperadmin);
@@ -37,14 +39,16 @@ adminRoutes.post('/tenants', async (c) => {
 });
 
 adminRoutes.patch('/tenants/:id', async (c) => {
+  const tenantId = requireUuidParam(c, 'id');
   const body = await c.req.json().catch(() => null);
   const input = adminUpdateTenantSchema.parse(body);
-  const item = await updateTenantByAdmin(c.req.param('id'), input);
+  const item = await updateTenantByAdmin(tenantId, input);
   return c.json({ item });
 });
 
 adminRoutes.delete('/tenants/:id', async (c) => {
-  await deleteTenantByAdmin(c.req.param('id'));
+  const tenantId = requireUuidParam(c, 'id');
+  await deleteTenantByAdmin(tenantId);
   return c.json({ ok: true });
 });
 
@@ -56,8 +60,24 @@ adminRoutes.put('/billing-config', async (c) => {
 });
 
 adminRoutes.post('/invoices/:id/review', async (c) => {
+  const invoiceId = requireUuidParam(c, 'id');
   const body = await c.req.json().catch(() => null);
   const input = adminReviewInvoiceSchema.parse(body);
-  const item = await reviewInvoiceByAdmin(c.get('user').id, c.req.param('id'), input);
+  const item = await reviewInvoiceByAdmin(c.get('user').id, invoiceId, input);
   return c.json({ item });
+});
+
+adminRoutes.get('/invoices/:id/proof', async (c) => {
+  const invoiceId = requireUuidParam(c, 'id');
+  const { buffer, mimeType } = await getAdminInvoiceProof(invoiceId);
+  return new Response(new Uint8Array(buffer), {
+    status: 200,
+    headers: {
+      'Content-Type': mimeType,
+      'Content-Length': String(buffer.length),
+      'Content-Disposition': 'inline',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=300',
+    },
+  });
 });

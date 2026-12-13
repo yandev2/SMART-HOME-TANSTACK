@@ -1,7 +1,9 @@
 export {
   createTenantByAdmin,
   deleteTenantByAdmin,
+  getAdminInvoiceProof,
   getBillingConfig,
+  getBillingInvoiceProof,
   getTenantBillingSummary,
   listInvoicesForAdmin,
   listTenantsForAdmin,

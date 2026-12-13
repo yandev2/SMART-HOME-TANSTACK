@@ -1,4 +1,15 @@
-import { eq, gt, and, getDb, sessions, userSettings, users, type DbTransaction } from '@repo/db';
+import {
+  eq,
+  ne,
+  lt,
+  gt,
+  and,
+  getDb,
+  sessions,
+  userSettings,
+  users,
+  type DbTransaction,
+} from '@repo/db';
 
 export async function findUserByEmail(email: string, tx?: DbTransaction) {
   const db = tx ?? getDb();
@@ -83,6 +94,23 @@ export async function listSessionTokenHashesByUser(userId: string, tx?: DbTransa
 export async function deleteSessionByTokenHash(tokenHash: string, tx?: DbTransaction) {
   const db = tx ?? getDb();
   await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
+}
+
+export async function deleteUserSessions(
+  userId: string,
+  keepSessionId?: string,
+  tx?: DbTransaction,
+) {
+  const db = tx ?? getDb();
+  const condition = keepSessionId
+    ? and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId))
+    : eq(sessions.userId, userId);
+  await db.delete(sessions).where(condition);
+}
+
+export async function deleteExpiredSessions(tx?: DbTransaction) {
+  const db = tx ?? getDb();
+  await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
 }
 
 export async function updateUserProfileRecord(

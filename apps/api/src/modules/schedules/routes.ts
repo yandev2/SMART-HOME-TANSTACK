@@ -10,6 +10,7 @@ import {
   updateDeviceSchedule,
 } from '@repo/core';
 import { requireAuth, type AppEnv } from '../../middleware/auth.js';
+import { requireUuidParam } from '../../middleware/security.js';
 
 export const schedulesRoutes = new Hono<AppEnv>();
 schedulesRoutes.use('*', requireAuth);
@@ -32,25 +33,23 @@ schedulesRoutes.post('/', async (c) => {
 });
 
 schedulesRoutes.patch('/:id', async (c) => {
+  const id = requireUuidParam(c, 'id');
   const body = await c.req.json().catch(() => null);
   const input = updateScheduleSchema.parse(body);
-  const item = await updateDeviceSchedule(c.get('user').id, c.req.param('id'), input);
+  const item = await updateDeviceSchedule(c.get('user').id, id, input);
   return c.json({ item });
 });
 
 schedulesRoutes.delete('/:id', async (c) => {
-  await deleteDeviceSchedule(c.get('user').id, c.req.param('id'));
+  const id = requireUuidParam(c, 'id');
+  await deleteDeviceSchedule(c.get('user').id, id);
   return c.json({ ok: true });
 });
 
 schedulesRoutes.post('/:id/test', async (c) => {
+  const id = requireUuidParam(c, 'id');
   const body = await c.req.json().catch(() => null);
   const input = testScheduleSchema.parse(body ?? {});
-  const result = await executeScheduleAction(
-    c.get('user').id,
-    c.req.param('id'),
-    input.action,
-    'manual_test',
-  );
+  const result = await executeScheduleAction(c.get('user').id, id, input.action, 'manual_test');
   return c.json(result);
 });

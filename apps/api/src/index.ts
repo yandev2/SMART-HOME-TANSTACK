@@ -22,6 +22,13 @@ const server = serve(
   },
 );
 
+// Proteksi Slowloris tanpa memutus stream SSE realtime berdurasi panjang
+if ('headersTimeout' in server) {
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 65_000;
+  server.maxHeadersCount = 100;
+}
+
 async function shutdown(signal: string) {
   logger.info({ signal }, 'Shutting down API server gracefully...');
   server.close();

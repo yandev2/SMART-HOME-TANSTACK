@@ -35,7 +35,7 @@ import {
   Label,
   StatCard,
 } from '@/components/ui';
-import { ApiClientError, apiFetch } from '@/lib/api-client';
+import { ApiClientError, apiFetch, resolveApiUrl } from '@/lib/api-client';
 
 export const Route = createFileRoute('/dashboard/admin/tenants')({
   component: AdminTenantsPage,
@@ -738,7 +738,11 @@ function AdminTenantsPage() {
         {previewInvoice?.proofImageData ? (
           <div className="space-y-3">
             <img
-              src={previewInvoice.proofImageData}
+              src={
+                previewInvoice.proofImageData.startsWith('/')
+                  ? resolveApiUrl(previewInvoice.proofImageData)
+                  : previewInvoice.proofImageData
+              }
               alt="Bukti transfer"
               className="max-h-[420px] w-full rounded-xl border border-border object-contain"
             />

@@ -3,6 +3,7 @@ import { getDb } from '@repo/db';
 import { NotFoundError } from '../common/errors.js';
 import { listDevicesByUser, updateDevicesStateByIds } from '../devices/dal.js';
 import { realtimeBus } from '../realtime/event-bus.js';
+import { findRoomById } from '../rooms/dal.js';
 import {
   deletePresetById,
   findPresetById,
@@ -37,6 +38,25 @@ export function computePresetTargets(preset: PresetDto, devices: readonly Device
   return { targetsOn, targetsOff };
 }
 
+async function assertPresetOwnership(
+  userId: string,
+  refs: { roomId?: string | null | undefined; deviceIds?: readonly string[] | undefined },
+): Promise<string[]> {
+  if (refs.roomId) {
+    const room = await findRoomById(userId, refs.roomId);
+    if (!room) throw new NotFoundError('Ruangan tidak ditemukan.');
+  }
+  const uniqueIds = Array.from(new Set(refs.deviceIds ?? []));
+  if (uniqueIds.length > 0) {
+    const ownedDevices = await listDevicesByUser(userId);
+    const ownedSet = new Set(ownedDevices.map((d) => d.id));
+    if (uniqueIds.some((id) => !ownedSet.has(id))) {
+      throw new NotFoundError('Sebagian perangkat tidak ditemukan di akun Anda.');
+    }
+  }
+  return uniqueIds;
+}
+
 export async function listPresets(userId: string): Promise<PresetDto[]> {
   const rows = await listPresetsByUser(userId);
   return rows.map(toDto);
@@ -52,12 +72,16 @@ export async function createPreset(
     turnOffOthers?: boolean | undefined;
   },
 ): Promise<PresetDto> {
+  const ownedDeviceIds = await assertPresetOwnership(userId, {
+    roomId: input.roomId,
+    deviceIds: input.deviceIds,
+  });
   const created = await insertPreset({
     userId,
     name: input.name.trim(),
     roomId: input.roomId ?? null,
     keywords: (input.keywords ?? '').trim(),
-    deviceIds: [...(input.deviceIds ?? [])],
+    deviceIds: ownedDeviceIds,
     turnOffOthers: input.turnOffOthers ?? true,
   });
   realtimeBus.emitChange(userId, 'presets');
@@ -75,11 +99,15 @@ export async function updatePreset(
     turnOffOthers?: boolean | undefined;
   },
 ): Promise<PresetDto> {
+  const ownedDeviceIds = await assertPresetOwnership(userId, {
+    roomId: input.roomId,
+    deviceIds: input.deviceIds,
+  });
   const updated = await updatePresetRecord(userId, presetId, {
     name: input.name.trim(),
     roomId: input.roomId ?? null,
     keywords: (input.keywords ?? '').trim(),
-    deviceIds: [...(input.deviceIds ?? [])],
+    deviceIds: ownedDeviceIds,
     turnOffOthers: input.turnOffOthers ?? true,
   });
   if (!updated) throw new NotFoundError('Preset tidak ditemukan.');

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   BillingConfigDto,
   InvoiceStatus,
@@ -5,10 +6,21 @@ import type {
   TenantSummaryDto,
 } from '@repo/contracts';
 import { getDb } from '@repo/db';
+import { serverEnv } from '@repo/env/server';
+import { readLocalBuffer, saveLocalBuffer } from '@repo/storage';
 import { findUserByEmail, findUserById } from '../auth/dal.js';
 import { hashPassword } from '../auth/password.js';
-import { computeSubscriptionMeta, invalidateUserSessionCaches } from '../auth/service.js';
+import {
+  computeSubscriptionMeta,
+  invalidateUserSessionCaches,
+  revokeAllUserSessions,
+} from '../auth/service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
+import {
+  decodeValidatedImageDataUrl,
+  detectImageMimeFromMagicBytes,
+  imageMimeToExtension,
+} from '../common/image-security.js';
 import {
   countDevicesPerUser,
   countWledsPerUser,
@@ -76,9 +88,26 @@ function toTenantDto(
   };
 }
 
+const STORAGE_REF_PREFIX = 'storage:';
+
+function resolveInvoiceProofUrl(
+  rawProof: string | null,
+  invoiceId: string,
+  audience: 'tenant' | 'admin',
+): string | null {
+  if (!rawProof) return null;
+  if (rawProof.startsWith(STORAGE_REF_PREFIX)) {
+    return audience === 'admin'
+      ? `/api/admin/invoices/${invoiceId}/proof`
+      : `/api/billing/invoices/${invoiceId}/proof`;
+  }
+  return rawProof;
+}
+
 function toInvoiceDto(
   row: Awaited<ReturnType<typeof listInvoicesByUser>>[number],
   userMeta?: { userEmail: string; userFullName: string },
+  audience: 'tenant' | 'admin' = 'tenant',
 ): SubscriptionInvoiceDto {
   return {
     id: row.id,
@@ -88,7 +117,7 @@ function toInvoiceDto(
     unitPriceIdr: row.unitPriceIdr,
     totalAmountIdr: row.totalAmountIdr,
     paymentNote: row.paymentNote,
-    proofImageData: row.proofImageData,
+    proofImageData: resolveInvoiceProofUrl(row.proofImageData, row.id, audience),
     status: toInvoiceStatus(row.status),
     reviewedNote: row.reviewedNote,
     periodStartAt: row.periodStartAt ? row.periodStartAt.toISOString() : null,
@@ -159,7 +188,11 @@ export async function updateTenantByAdmin(
   const updated = await updateTenantUserRecord(tenantId, cleanPatch);
   if (!updated) throw new NotFoundError('Akun tenant tidak ditemukan.');
 
-  await invalidateUserSessionCaches(tenantId);
+  if (patch.password !== undefined || patch.isActive === false) {
+    await revokeAllUserSessions(tenantId);
+  } else {
+    await invalidateUserSessionCaches(tenantId);
+  }
   return toTenantDto(updated);
 }
 
@@ -254,13 +287,23 @@ export async function submitRenewalInvoice(
     throw new NotFoundError('Akun tenant tidak ditemukan.');
   }
 
-  const proof =
-    input.proofImageData &&
-    (input.proofImageData.startsWith('data:image/png;base64,') ||
-      input.proofImageData.startsWith('data:image/jpeg;base64,') ||
-      input.proofImageData.startsWith('data:image/webp;base64,'))
-      ? input.proofImageData
-      : null;
+  let storedProofRef: string | null = null;
+  if (input.proofImageData) {
+    const maxBytes = Math.min(serverEnv.STORAGE_MAX_FILE_SIZE_MB * 1024 * 1024, 950_000);
+    const decoded = decodeValidatedImageDataUrl(input.proofImageData, {
+      maxBytes,
+      allowGif: false,
+    });
+    if (!decoded) {
+      throw new ValidationError(
+        'Bukti transfer harus berupa file gambar PNG, JPG, atau WebP yang valid (maks ~900 KB).',
+      );
+    }
+    const ext = imageMimeToExtension(decoded.mimeType);
+    const relativePath = `billing-proofs/${userId}/${randomUUID()}.${ext}`;
+    const savedRel = await saveLocalBuffer(relativePath, decoded.buffer);
+    storedProofRef = `${STORAGE_REF_PREFIX}${savedRel}`;
+  }
 
   const unitPriceIdr = Math.max(0, user.monthlyPriceIdr);
   const totalAmountIdr = unitPriceIdr * input.months;
@@ -271,17 +314,64 @@ export async function submitRenewalInvoice(
     unitPriceIdr,
     totalAmountIdr,
     paymentNote: input.paymentNote.trim(),
-    proofImageData: proof,
+    proofImageData: storedProofRef,
   });
 
-  return toInvoiceDto(created);
+  return toInvoiceDto(created, undefined, 'tenant');
 }
 
 export async function listInvoicesForAdmin(): Promise<SubscriptionInvoiceDto[]> {
   const rows = await listAllInvoicesWithUser();
   return rows.map((r) =>
-    toInvoiceDto(r.invoice, { userEmail: r.userEmail, userFullName: r.userFullName }),
+    toInvoiceDto(r.invoice, { userEmail: r.userEmail, userFullName: r.userFullName }, 'admin'),
   );
+}
+
+async function readInvoiceProofBuffer(
+  proofRef: string | null,
+): Promise<{ buffer: Buffer; mimeType: string }> {
+  if (!proofRef) {
+    throw new NotFoundError('Bukti transfer tidak tersedia pada tagihan ini.');
+  }
+  if (proofRef.startsWith(STORAGE_REF_PREFIX)) {
+    const relPath = proofRef.slice(STORAGE_REF_PREFIX.length);
+    const buffer = await readLocalBuffer(relPath).catch(() => null);
+    if (!buffer) {
+      throw new NotFoundError('File bukti transfer tidak ditemukan di penyimpanan.');
+    }
+    const mimeType = detectImageMimeFromMagicBytes(buffer) ?? 'application/octet-stream';
+    return { buffer, mimeType };
+  }
+
+  const legacyDecoded = decodeValidatedImageDataUrl(proofRef, {
+    maxBytes: 2_000_000,
+    allowGif: false,
+  });
+  if (!legacyDecoded) {
+    throw new NotFoundError('Data bukti transfer tidak valid.');
+  }
+  return legacyDecoded;
+}
+
+export async function getBillingInvoiceProof(
+  userId: string,
+  invoiceId: string,
+): Promise<{ buffer: Buffer; mimeType: string }> {
+  const invoice = await findInvoiceById(invoiceId);
+  if (!invoice || invoice.userId !== userId) {
+    throw new NotFoundError('Tagihan langganan tidak ditemukan.');
+  }
+  return readInvoiceProofBuffer(invoice.proofImageData);
+}
+
+export async function getAdminInvoiceProof(
+  invoiceId: string,
+): Promise<{ buffer: Buffer; mimeType: string }> {
+  const invoice = await findInvoiceById(invoiceId);
+  if (!invoice) {
+    throw new NotFoundError('Tagihan langganan tidak ditemukan.');
+  }
+  return readInvoiceProofBuffer(invoice.proofImageData);
 }
 
 export async function reviewInvoiceByAdmin(
@@ -346,5 +436,5 @@ export async function reviewInvoiceByAdmin(
   });
 
   await invalidateUserSessionCaches(result.targetUserId);
-  return toInvoiceDto(result.invoice);
+  return toInvoiceDto(result.invoice, undefined, 'admin');
 }

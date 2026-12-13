@@ -99,20 +99,93 @@ async function tryServeStatic(req, res, pathname) {
   }
 }
 
-function buildRequestUrl(req) {
-  const protoHeader = req.headers['x-forwarded-proto'];
-  const proto =
-    typeof protoHeader === 'string' && protoHeader.length > 0
-      ? protoHeader.split(',')[0].trim()
-      : 'http';
-  const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
-  const safeHost = Array.isArray(host) ? host[0] : host;
-  return new URL(req.url || '/', `${proto}://${safeHost}`);
+function isLoopbackAddress(addr) {
+  if (!addr) return false;
+  const clean = addr.trim().toLowerCase();
+  return clean === '127.0.0.1' || clean === '::1' || clean === '::ffff:127.0.0.1';
+}
+
+function isValidHostHeader(host) {
+  return typeof host === 'string' && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host);
 }
 
 const env = getServerEnv();
 const port = env.WEB_PORT;
 const host = '0.0.0.0';
+const allowedHosts = new Set(
+  env.CORS_ALLOWED_ORIGINS.split(',')
+    .map((o) => {
+      try {
+        return new URL(o.trim()).host.toLowerCase();
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean),
+);
+const connectSrcExtras = env.CORS_ALLOWED_ORIGINS.split(',')
+  .map((o) => {
+    try {
+      return new URL(o.trim()).origin;
+    } catch {
+      return '';
+    }
+  })
+  .filter(Boolean);
+
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' blob: data:",
+  `connect-src 'self'${connectSrcExtras.length > 0 ? ` ${connectSrcExtras.join(' ')}` : ''}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+function setWebSecurityHeaders(res, isHttps) {
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(), microphone=(self)');
+  res.setHeader('Content-Security-Policy', CSP_POLICY);
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+}
+
+function buildRequestUrl(req) {
+  const fromLocalProxy = isLoopbackAddress(req.socket?.remoteAddress);
+  const protoHeader = fromLocalProxy ? req.headers['x-forwarded-proto'] : undefined;
+  const rawProto =
+    typeof protoHeader === 'string' && protoHeader.length > 0
+      ? protoHeader.split(',')[0].trim().toLowerCase()
+      : 'http';
+  const proto = rawProto === 'https' ? 'https' : 'http';
+
+  const forwardedHost = fromLocalProxy ? req.headers['x-forwarded-host'] : undefined;
+  const rawHost = Array.isArray(forwardedHost)
+    ? forwardedHost[0]
+    : forwardedHost || req.headers.host || '';
+  const candidateHost = String(rawHost).split(',')[0].trim();
+
+  let safeHost = `127.0.0.1:${String(port)}`;
+  if (isValidHostHeader(candidateHost)) {
+    if (
+      allowedHosts.size === 0 ||
+      allowedHosts.has(candidateHost.toLowerCase()) ||
+      fromLocalProxy
+    ) {
+      safeHost = candidateHost;
+    }
+  }
+
+  return new URL(req.url || '/', `${proto}://${safeHost}`);
+}
 
 const httpServer = createServer(async (req, res) => {
   try {
@@ -134,6 +207,8 @@ const httpServer = createServer(async (req, res) => {
     if (await tryServeStatic(req, res, url.pathname)) {
       return;
     }
+
+    setWebSecurityHeaders(res, url.protocol === 'https:');
 
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {
@@ -197,6 +272,11 @@ const httpServer = createServer(async (req, res) => {
     }
   }
 });
+
+httpServer.headersTimeout = 15_000;
+httpServer.requestTimeout = 60_000;
+httpServer.keepAliveTimeout = 65_000;
+httpServer.maxHeadersCount = 100;
 
 httpServer.listen(port, host, () => {
   logJson('info', 'Smart Home Web SSR server started', {
