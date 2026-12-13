@@ -600,22 +600,28 @@ function AssistantDashboardPage() {
           </div>
 
           <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-2">
-            <div>
-              <AssistantAvatar
-                gender={profile?.gender ?? 'laki-laki'}
-                mouthLevel={mouthLevel}
-                isSpeaking={isSpeaking}
-                isListening={isListening}
-                isThinking={(isStreaming || isPreparingAudio) && !isSpeaking}
-                emotion={emotion}
-                waveBins={waveBins}
-                size="lg"
-                avatarMode={profile?.avatarMode ?? 'default'}
-                customAvatar={profile?.customAvatar ?? null}
-              />
-            </div>
+            <AssistantAvatar
+              gender={profile?.gender ?? 'laki-laki'}
+              mouthLevel={mouthLevel}
+              isSpeaking={isSpeaking}
+              isListening={isListening}
+              isThinking={(isStreaming || isPreparingAudio) && !isSpeaking}
+              emotion={emotion}
+              waveBins={waveBins}
+              size="lg"
+              avatarMode={profile?.avatarMode ?? 'default'}
+              customAvatar={profile?.customAvatar ?? null}
+            />
 
-            <div className="mt-2 w-full shrink-0">
+            {liveTranscript ? (
+              <p className="mt-1 max-w-full rounded-lg border border-border bg-muted/50 px-2.5 py-1 text-[11px] italic text-foreground">
+                &ldquo;{liveTranscript}&rdquo;
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex w-full shrink-0 flex-col items-center gap-3 pt-1">
+            <div className="w-full shrink-0">
               <VoiceWaveVisualizer
                 state={
                   isListening
@@ -631,21 +637,13 @@ function AssistantDashboardPage() {
               />
             </div>
 
-            {liveTranscript ? (
-              <p className="mt-1.5 max-w-full rounded-lg border border-border bg-muted/50 px-2.5 py-1 text-[11px] italic text-foreground">
-                &ldquo;{liveTranscript}&rdquo;
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex shrink-0 flex-col items-center gap-1.5 pt-1">
             {!sttSupported ? (
               <p className="rounded-lg border border-border bg-muted/60 px-3 py-1.5 text-[11px] text-muted-foreground">
                 Browser ini belum mendukung SpeechRecognition (gunakan Chrome/Edge di localhost atau
                 HTTPS).
               </p>
             ) : (
-              <>
+              <div className="flex flex-col items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleVoiceStageMicClick}
@@ -687,7 +685,7 @@ function AssistantDashboardPage() {
                         ? 'Sedang memproses...'
                         : 'Ketuk mic untuk berbicara'}
                 </span>
-              </>
+              </div>
             )}
             {errorMsg ? (
               <p

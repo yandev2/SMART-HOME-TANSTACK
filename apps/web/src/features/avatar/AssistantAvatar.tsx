@@ -60,7 +60,7 @@ export default function AssistantAvatar({
 
     return (
       <div
-        className="relative flex h-[min(54vw,32dvh,14rem)] w-[min(54vw,32dvh,14rem)] shrink-0 items-center justify-center sm:h-[min(34dvh,16rem)] sm:w-[min(34dvh,16rem)] lg:h-[min(36dvh,24vw,19.5rem)] lg:w-[min(36dvh,24vw,19.5rem)]"
+        className="relative flex h-[min(68vw,40dvh,18.5rem)] w-[min(68vw,40dvh,18.5rem)] shrink-0 items-center justify-center sm:h-[min(42dvh,20rem)] sm:w-[min(42dvh,20rem)] lg:h-[min(43dvh,26vw,22.5rem)] lg:w-[min(43dvh,26vw,22.5rem)]"
         aria-hidden="true"
       >
         <div
