@@ -65,4 +65,3 @@ export function concatUint8Chunks(chunks: readonly Uint8Array[]): ArrayBuffer {
   }
   return merged.buffer;
 }
-
