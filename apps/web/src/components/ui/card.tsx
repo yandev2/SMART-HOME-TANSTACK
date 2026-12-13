@@ -1,11 +1,18 @@
-import type { HTMLAttributes } from 'react';
+import type { HTMLAttributes, PointerEvent } from 'react';
+import { applyCosmicSpotlight } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+export function Card({ className, onPointerMove, ...props }: HTMLAttributes<HTMLDivElement>) {
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    onPointerMove?.(e);
+    applyCosmicSpotlight(e.currentTarget, e.clientX, e.clientY);
+  };
+
   return (
     <div
+      onPointerMove={handlePointerMove}
       className={cn(
-        'rounded-lg border border-border bg-card text-card-foreground shadow-xs',
+        'cosmic-card rounded-lg border border-border bg-card text-card-foreground shadow-xs',
         className,
       )}
       {...props}

@@ -209,6 +209,7 @@ export const userSettings = pgTable('user_settings', {
   avatarMode: text('avatar_mode').notNull().default('default'),
   customAvatarData: jsonb('custom_avatar_data').$type<unknown | null>(),
   voiceSettings: jsonb('voice_settings').$type<unknown | null>(),
+  uiThemeStyle: text('ui_theme_style').notNull().default('solid'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

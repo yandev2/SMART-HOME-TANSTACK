@@ -84,3 +84,22 @@ export async function deleteSessionByTokenHash(tokenHash: string, tx?: DbTransac
   const db = tx ?? getDb();
   await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
 }
+
+export async function updateUserProfileRecord(
+  userId: string,
+  input: { fullName: string; email: string; passwordHash?: string },
+  tx?: DbTransaction,
+) {
+  const db = tx ?? getDb();
+  const [updated] = await db
+    .update(users)
+    .set({
+      fullName: input.fullName,
+      email: input.email.toLowerCase(),
+      ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId))
+    .returning();
+  return updated ?? null;
+}

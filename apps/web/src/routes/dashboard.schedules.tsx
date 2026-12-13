@@ -381,8 +381,11 @@ function SchedulesPage() {
       </div>
 
       {/* Tips AI */}
-      <div className="flex items-start gap-2.5 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-3.5 text-xs text-violet-100">
-        <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-3.5 text-xs text-foreground">
+        <Sparkles
+          className="mt-0.5 h-4 w-4 shrink-0 [color:light-dark(#7c3aed,#c4b5fd)]"
+          aria-hidden="true"
+        />
         <p className="leading-relaxed">
           <strong>Bisa Lewat Suara &amp; Chat AI:</strong> Cukup ketik atau ucapkan ke Asisten{' '}
           <em>
@@ -595,7 +598,7 @@ function SchedulesPage() {
       >
         <form onSubmit={handleFormSubmit} className="space-y-3.5">
           {formError ? (
-            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-destructive-fg">
               {formError}
             </p>
           ) : null}

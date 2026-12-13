@@ -16,12 +16,14 @@ import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
 import { Route as DashboardAvatarRouteImport } from './routes/dashboard.avatar'
 import { Route as DashboardBillingRouteImport } from './routes/dashboard.billing'
 import { Route as DashboardControllersRouteImport } from './routes/dashboard.controllers'
+import { Route as DashboardQuickControlRouteImport } from './routes/dashboard.quick-control'
 import { Route as DashboardRoomsRouteImport } from './routes/dashboard.rooms'
 import { Route as DashboardSchedulesRouteImport } from './routes/dashboard.schedules'
 import { Route as DashboardWledRouteImport } from './routes/dashboard.wled'
 import { Route as DashboardAdminTenantsRouteImport } from './routes/dashboard.admin.tenants'
 import { Route as DashboardSettingsIndexRouteImport } from './routes/dashboard.settings.index'
 import { Route as DashboardSettingsPersonalityRouteImport } from './routes/dashboard.settings.personality'
+import { Route as DashboardSettingsThemeRouteImport } from './routes/dashboard.settings.theme'
 import { Route as DashboardSettingsTokensRouteImport } from './routes/dashboard.settings.tokens'
 import { Route as DashboardSettingsVoiceRouteImport } from './routes/dashboard.settings.voice'
 
@@ -60,6 +62,11 @@ const DashboardControllersRoute = DashboardControllersRouteImport.update({
   path: '/controllers',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardQuickControlRoute = DashboardQuickControlRouteImport.update({
+  id: '/quick-control',
+  path: '/quick-control',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardRoomsRoute = DashboardRoomsRouteImport.update({
   id: '/rooms',
   path: '/rooms',
@@ -91,6 +98,11 @@ const DashboardSettingsPersonalityRoute =
     path: '/settings/personality',
     getParentRoute: () => DashboardRoute,
   } as any)
+const DashboardSettingsThemeRoute = DashboardSettingsThemeRouteImport.update({
+  id: '/settings/theme',
+  path: '/settings/theme',
+  getParentRoute: () => DashboardRoute,
+} as any)
 const DashboardSettingsTokensRoute = DashboardSettingsTokensRouteImport.update({
   id: '/settings/tokens',
   path: '/settings/tokens',
@@ -109,12 +121,14 @@ export interface FileRoutesByFullPath {
   '/dashboard/avatar': typeof DashboardAvatarRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/controllers': typeof DashboardControllersRoute
+  '/dashboard/quick-control': typeof DashboardQuickControlRoute
   '/dashboard/rooms': typeof DashboardRoomsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
   '/dashboard/wled': typeof DashboardWledRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/admin/tenants': typeof DashboardAdminTenantsRoute
   '/dashboard/settings/personality': typeof DashboardSettingsPersonalityRoute
+  '/dashboard/settings/theme': typeof DashboardSettingsThemeRoute
   '/dashboard/settings/tokens': typeof DashboardSettingsTokensRoute
   '/dashboard/settings/voice': typeof DashboardSettingsVoiceRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
@@ -125,12 +139,14 @@ export interface FileRoutesByTo {
   '/dashboard/avatar': typeof DashboardAvatarRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/controllers': typeof DashboardControllersRoute
+  '/dashboard/quick-control': typeof DashboardQuickControlRoute
   '/dashboard/rooms': typeof DashboardRoomsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
   '/dashboard/wled': typeof DashboardWledRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/admin/tenants': typeof DashboardAdminTenantsRoute
   '/dashboard/settings/personality': typeof DashboardSettingsPersonalityRoute
+  '/dashboard/settings/theme': typeof DashboardSettingsThemeRoute
   '/dashboard/settings/tokens': typeof DashboardSettingsTokensRoute
   '/dashboard/settings/voice': typeof DashboardSettingsVoiceRoute
   '/dashboard/settings': typeof DashboardSettingsIndexRoute
@@ -143,12 +159,14 @@ export interface FileRoutesById {
   '/dashboard/avatar': typeof DashboardAvatarRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/controllers': typeof DashboardControllersRoute
+  '/dashboard/quick-control': typeof DashboardQuickControlRoute
   '/dashboard/rooms': typeof DashboardRoomsRoute
   '/dashboard/schedules': typeof DashboardSchedulesRoute
   '/dashboard/wled': typeof DashboardWledRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/admin/tenants': typeof DashboardAdminTenantsRoute
   '/dashboard/settings/personality': typeof DashboardSettingsPersonalityRoute
+  '/dashboard/settings/theme': typeof DashboardSettingsThemeRoute
   '/dashboard/settings/tokens': typeof DashboardSettingsTokensRoute
   '/dashboard/settings/voice': typeof DashboardSettingsVoiceRoute
   '/dashboard/settings/': typeof DashboardSettingsIndexRoute
@@ -162,12 +180,14 @@ export interface FileRouteTypes {
     | '/dashboard/avatar'
     | '/dashboard/billing'
     | '/dashboard/controllers'
+    | '/dashboard/quick-control'
     | '/dashboard/rooms'
     | '/dashboard/schedules'
     | '/dashboard/wled'
     | '/dashboard/'
     | '/dashboard/admin/tenants'
     | '/dashboard/settings/personality'
+    | '/dashboard/settings/theme'
     | '/dashboard/settings/tokens'
     | '/dashboard/settings/voice'
     | '/dashboard/settings/'
@@ -178,12 +198,14 @@ export interface FileRouteTypes {
     | '/dashboard/avatar'
     | '/dashboard/billing'
     | '/dashboard/controllers'
+    | '/dashboard/quick-control'
     | '/dashboard/rooms'
     | '/dashboard/schedules'
     | '/dashboard/wled'
     | '/dashboard'
     | '/dashboard/admin/tenants'
     | '/dashboard/settings/personality'
+    | '/dashboard/settings/theme'
     | '/dashboard/settings/tokens'
     | '/dashboard/settings/voice'
     | '/dashboard/settings'
@@ -195,12 +217,14 @@ export interface FileRouteTypes {
     | '/dashboard/avatar'
     | '/dashboard/billing'
     | '/dashboard/controllers'
+    | '/dashboard/quick-control'
     | '/dashboard/rooms'
     | '/dashboard/schedules'
     | '/dashboard/wled'
     | '/dashboard/'
     | '/dashboard/admin/tenants'
     | '/dashboard/settings/personality'
+    | '/dashboard/settings/theme'
     | '/dashboard/settings/tokens'
     | '/dashboard/settings/voice'
     | '/dashboard/settings/'
@@ -263,6 +287,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardControllersRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/quick-control': {
+      id: '/dashboard/quick-control'
+      path: '/quick-control'
+      fullPath: '/dashboard/quick-control'
+      preLoaderRoute: typeof DashboardQuickControlRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/rooms': {
       id: '/dashboard/rooms'
       path: '/rooms'
@@ -305,6 +336,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardSettingsPersonalityRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/settings/theme': {
+      id: '/dashboard/settings/theme'
+      path: '/settings/theme'
+      fullPath: '/dashboard/settings/theme'
+      preLoaderRoute: typeof DashboardSettingsThemeRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/settings/tokens': {
       id: '/dashboard/settings/tokens'
       path: '/settings/tokens'
@@ -326,12 +364,14 @@ interface DashboardRouteChildren {
   DashboardAvatarRoute: typeof DashboardAvatarRoute
   DashboardBillingRoute: typeof DashboardBillingRoute
   DashboardControllersRoute: typeof DashboardControllersRoute
+  DashboardQuickControlRoute: typeof DashboardQuickControlRoute
   DashboardRoomsRoute: typeof DashboardRoomsRoute
   DashboardSchedulesRoute: typeof DashboardSchedulesRoute
   DashboardWledRoute: typeof DashboardWledRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAdminTenantsRoute: typeof DashboardAdminTenantsRoute
   DashboardSettingsPersonalityRoute: typeof DashboardSettingsPersonalityRoute
+  DashboardSettingsThemeRoute: typeof DashboardSettingsThemeRoute
   DashboardSettingsTokensRoute: typeof DashboardSettingsTokensRoute
   DashboardSettingsVoiceRoute: typeof DashboardSettingsVoiceRoute
   DashboardSettingsIndexRoute: typeof DashboardSettingsIndexRoute
@@ -341,12 +381,14 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAvatarRoute: DashboardAvatarRoute,
   DashboardBillingRoute: DashboardBillingRoute,
   DashboardControllersRoute: DashboardControllersRoute,
+  DashboardQuickControlRoute: DashboardQuickControlRoute,
   DashboardRoomsRoute: DashboardRoomsRoute,
   DashboardSchedulesRoute: DashboardSchedulesRoute,
   DashboardWledRoute: DashboardWledRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAdminTenantsRoute: DashboardAdminTenantsRoute,
   DashboardSettingsPersonalityRoute: DashboardSettingsPersonalityRoute,
+  DashboardSettingsThemeRoute: DashboardSettingsThemeRoute,
   DashboardSettingsTokensRoute: DashboardSettingsTokensRoute,
   DashboardSettingsVoiceRoute: DashboardSettingsVoiceRoute,
   DashboardSettingsIndexRoute: DashboardSettingsIndexRoute,

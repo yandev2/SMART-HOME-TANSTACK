@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ASSISTANT_GENDERS, AVATAR_MODES } from './constants.js';
+import { ASSISTANT_GENDERS, AVATAR_MODES, UI_THEME_STYLES } from './constants.js';
 
 export const chatRequestSchema = z.object({
   message: z.string().trim().min(1, 'Pesan tidak boleh kosong').max(2000),
@@ -48,3 +48,9 @@ export const updateVoiceSettingsSchema = z.object({
 export const avatarFetchSchema = z.object({
   url: z.string().trim().url('Format URL gambar tidak valid').max(2000),
 });
+
+export const updateThemeSettingsSchema = z.object({
+  style: z.enum(UI_THEME_STYLES),
+});
+
+export type UpdateThemeSettingsInput = z.infer<typeof updateThemeSettingsSchema>;

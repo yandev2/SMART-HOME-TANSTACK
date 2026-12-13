@@ -204,7 +204,7 @@ export default function WledStripPreview({
   return (
     <div
       aria-hidden="true"
-      className="flex items-center justify-between gap-1 rounded-full border border-white/10 bg-slate-950/90 px-2.5 py-1.5"
+      className="flex items-center justify-between gap-1 rounded-full border border-border bg-muted/80 px-2.5 py-1.5"
     >
       {Array.from({ length: PREVIEW_LEDS }).map((_, idx) => (
         <span

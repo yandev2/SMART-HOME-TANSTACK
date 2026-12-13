@@ -1,16 +1,30 @@
 import crypto from 'node:crypto';
-import type { AuthUserDto, LoginInput, SubscriptionStatus, UserRole } from '@repo/contracts';
+import type {
+  AuthUserDto,
+  LoginInput,
+  SubscriptionStatus,
+  UpdateProfileInput,
+  UserRole,
+} from '@repo/contracts';
 import { serverEnv } from '@repo/env/server';
 import { cacheService } from '../cache/redis-cache.js';
-import { ForbiddenError, UnauthorizedError } from '../common/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '../common/errors.js';
 import {
   deleteSessionByTokenHash,
   findUserByEmail,
+  findUserById,
   findValidSessionByTokenHash,
   insertSession,
   listSessionTokenHashesByUser,
+  updateUserProfileRecord,
 } from './dal.js';
-import { verifyPassword } from './password.js';
+import { hashPassword, verifyPassword } from './password.js';
 
 export interface SessionContext {
   readonly user: AuthUserDto;
@@ -187,4 +201,47 @@ export async function logoutSessionToken(rawToken: string): Promise<void> {
   const tokenHash = hashSessionToken(rawToken);
   await cacheService.del(sessionCacheKey(tokenHash));
   await deleteSessionByTokenHash(tokenHash);
+}
+
+export async function updateMyProfile(
+  userId: string,
+  input: UpdateProfileInput,
+): Promise<AuthUserDto> {
+  const existing = await findUserById(userId);
+  if (!existing) {
+    throw new NotFoundError('Akun tidak ditemukan.');
+  }
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  if (normalizedEmail !== existing.email) {
+    const duplicate = await findUserByEmail(normalizedEmail);
+    if (duplicate && duplicate.id !== userId) {
+      throw new ConflictError('Email sudah digunakan oleh akun lain.');
+    }
+  }
+
+  let passwordHash: string | undefined;
+  const nextPassword = input.newPassword?.trim() ?? '';
+  if (nextPassword.length > 0) {
+    if (!input.currentPassword) {
+      throw new ValidationError('Masukkan password saat ini untuk mengganti password.');
+    }
+    const validCurrent = await verifyPassword(input.currentPassword, existing.passwordHash);
+    if (!validCurrent) {
+      throw new ValidationError('Password saat ini tidak sesuai.');
+    }
+    passwordHash = await hashPassword(nextPassword);
+  }
+
+  const updated = await updateUserProfileRecord(userId, {
+    fullName: input.fullName.trim(),
+    email: normalizedEmail,
+    ...(passwordHash ? { passwordHash } : {}),
+  });
+  if (!updated) {
+    throw new NotFoundError('Akun tidak ditemukan.');
+  }
+
+  await invalidateUserSessionCaches(userId);
+  return toAuthUserDto(updated);
 }

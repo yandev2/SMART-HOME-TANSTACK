@@ -10,8 +10,11 @@ import {
   type AssistantGender,
   type AssistantProfile,
   type AvatarMode,
+  type UiThemeSettings,
+  type UiThemeStyle,
   type VoiceSettings,
 } from '@repo/contracts';
+import { cacheService } from '../cache/redis-cache.js';
 import { ConflictError, NotFoundError, ValidationError } from '../common/errors.js';
 import {
   decryptStoredApiKeys,
@@ -309,4 +312,33 @@ export async function getQuotaReport(userId: string) {
   const row = await findUserSettings(userId);
   const storedKeys = parseStoredApiKeys(row?.encryptedGeminiApiKey, row?.keyHint, userId);
   return getUserQuotaSummary(userId, storedKeys);
+}
+
+function uiThemeCacheKey(userId: string): string {
+  return `ui-theme:${userId}`;
+}
+
+export function normalizeUiThemeStyle(raw: unknown): UiThemeStyle {
+  return raw === 'glassmorph' ? 'glassmorph' : 'solid';
+}
+
+export async function getUiThemeSettings(userId: string): Promise<UiThemeSettings> {
+  const cached = await cacheService.getJson<UiThemeSettings>(uiThemeCacheKey(userId));
+  if (cached) {
+    return { style: normalizeUiThemeStyle(cached.style) };
+  }
+  const row = await findUserSettings(userId);
+  const settings: UiThemeSettings = { style: normalizeUiThemeStyle(row?.uiThemeStyle) };
+  await cacheService.setJson(uiThemeCacheKey(userId), settings, 300);
+  return settings;
+}
+
+export async function updateUiThemeSettings(
+  userId: string,
+  input: UiThemeSettings,
+): Promise<UiThemeSettings> {
+  const settings: UiThemeSettings = { style: normalizeUiThemeStyle(input.style) };
+  await upsertUserSettings(userId, { uiThemeStyle: settings.style });
+  await cacheService.setJson(uiThemeCacheKey(userId), settings, 300);
+  return settings;
 }

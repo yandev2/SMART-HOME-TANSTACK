@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
-import { loginSchema } from '@repo/contracts';
-import { loginUser, logoutSessionToken } from '@repo/core';
+import { loginSchema, updateProfileSchema } from '@repo/contracts';
+import { loginUser, logoutSessionToken, updateMyProfile } from '@repo/core';
 import { serverEnv } from '@repo/env/server';
 import { requireAuth, SESSION_COOKIE_NAME, type AppEnv } from '../../middleware/auth.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -41,4 +41,11 @@ authRoutes.get('/me', requireAuth, (c) => {
   return c.json({
     user: c.get('user'),
   });
+});
+
+authRoutes.patch('/profile', requireAuth, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const input = updateProfileSchema.parse(body);
+  const user = await updateMyProfile(c.get('user').id, input);
+  return c.json({ ok: true, user });
 });

@@ -5,8 +5,10 @@ export {
   getAssistantProfile,
   getDecryptedUserApiKeys,
   getQuotaReport,
+  getUiThemeSettings,
   getVoiceSettings,
   patchUserApiKey,
   updateAssistantProfile,
+  updateUiThemeSettings,
   updateVoiceSettings,
 } from './service.js';

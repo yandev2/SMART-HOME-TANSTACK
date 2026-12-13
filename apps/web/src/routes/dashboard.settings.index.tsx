@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { KeyRound, Sliders, Sparkles, Volume2 } from 'lucide-react';
+import { KeyRound, Palette, Sliders, Sparkles, Volume2 } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card } from '@/components/ui';
 
@@ -31,6 +31,12 @@ const SETTINGS_CARDS = [
     title: 'Avatar Studio',
     desc: 'Kustomisasi avatar 2D Face Mesh & uji 7 ekspresi emosi.',
     icon: Sparkles,
+  },
+  {
+    to: '/dashboard/settings/theme',
+    title: 'Tema & Gaya Antarmuka',
+    desc: 'Pilih tampilan Solid klasik atau Glassmorphism kosmik dengan parallax interaktif.',
+    icon: Palette,
   },
 ] as const;
 

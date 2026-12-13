@@ -618,7 +618,7 @@ function AdminTenantsPage() {
       >
         <form onSubmit={handleSaveTenant} className="space-y-3.5">
           {formError ? (
-            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-destructive-fg">
               {formError}
             </p>
           ) : null}

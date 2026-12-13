@@ -17,7 +17,7 @@ import {
   MessageSquare,
   Mic,
   MicOff,
-  Power,
+  MoreVertical,
   Send,
   Sparkles,
   Square,
@@ -27,9 +27,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
-import { PageHeader } from '@/components/shared/page-header';
+import { FormDialog } from '@/components/shared/form-dialog';
 import { SegmentedTabs } from '@/components/shared/segmented-tabs';
-import { AlertBanner, Badge, Button, Card, Input, StatCard } from '@/components/ui';
+import { AlertBanner, Badge, Button, Card, Input } from '@/components/ui';
 import AssistantAvatar from '@/features/avatar/AssistantAvatar';
 import VoiceWaveVisualizer from '@/features/avatar/VoiceWaveVisualizer';
 import { apiFetch, resolveApiUrl } from '@/lib/api-client';
@@ -62,6 +62,7 @@ function AssistantDashboardPage() {
   const [waveBins, setWaveBins] = useState<number[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [chatMenuModalOpen, setChatMenuModalOpen] = useState(false);
 
   const isListening = micPhase !== 'idle';
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -205,21 +206,6 @@ function AssistantDashboardPage() {
       autoStopTimerRef.current = null;
     }
   };
-
-  const toggleDeviceMutation = useMutation({
-    mutationFn: (d: DeviceDto) =>
-      apiFetch(`/api/devices/${d.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isOn: !d.isOn }),
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['devices'] }),
-  });
-
-  const activatePresetMutation = useMutation({
-    mutationFn: (presetId: string) =>
-      apiFetch(`/api/presets/${presetId}/activate`, { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['devices'] }),
-  });
 
   const clearChatMutation = useMutation({
     mutationFn: () => apiFetch('/api/chat', { method: 'DELETE' }),
@@ -511,8 +497,6 @@ function AssistantDashboardPage() {
     toggleListening();
   };
 
-  const activeDevicesCount = devices.filter((d) => d.isOn).length;
-
   const stageStatusLabel =
     micPhase === 'starting'
       ? 'Menghubungkan mic...'
@@ -527,45 +511,9 @@ function AssistantDashboardPage() {
               : 'Siap mendengarkan — Ketuk mic';
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={`Asisten ${profile?.name ?? 'Surya'}`}
-        description="Kontrol perangkat Smart Home lewat obrolan natural, suara Gemini Live, atau tombol cepat."
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant={voiceMode ? 'primary' : 'outline'}
-              size="sm"
-              onClick={() => setVoiceMode((v) => !v)}
-            >
-              {voiceMode ? (
-                <Volume2 className="h-3.5 w-3.5" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5" />
-              )}
-              {voiceMode ? 'Gemini Voice: ON' : 'Mode Teks'}
-            </Button>
-            {isSpeaking ? (
-              <Button variant="danger" size="sm" onClick={() => geminiVoicePlayer.stop()}>
-                <Square className="h-3 w-3" />
-                Stop Suara
-              </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={messages.length === 0}
-              onClick={() => setConfirmClearOpen(true)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Hapus Chat
-            </Button>
-          </div>
-        }
-      />
-
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {apiKeyQuery.data && !apiKeyQuery.data.hasKey ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs text-warning-fg">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs text-warning-fg">
           <span>
             API Key Gemini belum diatur. Tambahkan minimal 1 token Gemini agar asisten AI &amp; TTS
             aktif.
@@ -583,29 +531,8 @@ function AssistantDashboardPage() {
         <AlertBanner tone="danger" message={errorMsg} onClose={() => setErrorMsg(null)} />
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Perangkat Menyala"
-          value={`${String(activeDevicesCount)} / ${String(devices.length)}`}
-          hint="Switch Relay aktif saat ini"
-          accent="emerald"
-        />
-        <StatCard
-          label="Mode Kombinasi (Preset)"
-          value={String(presets.length)}
-          hint="Skenario otomatis siap pakai"
-          accent="sky"
-        />
-        <StatCard
-          label="Engine Suara"
-          value="Gemini TTS"
-          hint={`Suara aktif: ${voiceSettings.geminiVoice}`}
-          accent="amber"
-        />
-      </div>
-
       {/* Mobile Switcher: Voice | Chat */}
-      <div className="flex justify-center lg:hidden">
+      <div className="flex shrink-0 justify-center lg:hidden">
         <SegmentedTabs
           value={mobileView}
           onChange={setMobileView}
@@ -616,17 +543,17 @@ function AssistantDashboardPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-12 lg:items-stretch">
         {/* Left: Avatar Voice Stage + Mic */}
         <Card
-          className={`${mobileView === 'voice' ? 'flex' : 'hidden lg:flex'} h-[calc(100dvh-14rem)] min-h-[480px] max-h-[680px] min-w-0 flex-col items-center justify-between gap-2 p-4 text-center lg:col-span-4`}
+          className={`${mobileView === 'voice' ? 'flex' : 'hidden lg:flex'} h-full min-h-0 min-w-0 flex-col items-center justify-between gap-2 overflow-hidden p-4 text-center lg:col-span-4`}
         >
           <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1 text-[11px] font-medium text-foreground">
             {stageStatusLabel}
           </div>
 
-          <div className="flex w-full flex-col items-center">
-            <div className="py-3">
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-2">
+            <div>
               <AssistantAvatar
                 gender={profile?.gender ?? 'laki-laki'}
                 mouthLevel={mouthLevel}
@@ -641,7 +568,7 @@ function AssistantDashboardPage() {
               />
             </div>
 
-            <div className="mt-4 w-full">
+            <div className="mt-2 w-full shrink-0">
               <VoiceWaveVisualizer
                 state={
                   isListening
@@ -664,7 +591,7 @@ function AssistantDashboardPage() {
             ) : null}
           </div>
 
-          <div className="flex flex-col items-center gap-1.5 pt-2">
+          <div className="flex shrink-0 flex-col items-center gap-1.5 pt-1">
             {!sttSupported ? (
               <p className="rounded-lg border border-border bg-muted/60 px-3 py-1.5 text-[11px] text-muted-foreground">
                 Browser ini belum mendukung SpeechRecognition (gunakan Chrome/Edge di localhost atau
@@ -684,7 +611,7 @@ function AssistantDashboardPage() {
                         ? 'Interupsi asisten dan mulai berbicara'
                         : 'Mulai berbicara ke asisten'
                   }
-                  className={`flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-all disabled:opacity-50 ${
+                  className={`flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-all disabled:opacity-50 ${
                     isListening
                       ? 'animate-pulse bg-rose-500 text-white shadow-rose-500/35 hover:bg-rose-600'
                       : isStreaming && !isSpeaking
@@ -693,11 +620,11 @@ function AssistantDashboardPage() {
                   }`}
                 >
                   {isStreaming && !isSpeaking ? (
-                    <Loader2 className="h-6 w-6 animate-spin" />
+                    <Loader2 className="h-5 w-5 animate-spin" />
                   ) : isListening ? (
-                    <MicOff className="h-6 w-6" />
+                    <MicOff className="h-5 w-5" />
                   ) : (
-                    <Mic className="h-6 w-6" />
+                    <Mic className="h-5 w-5" />
                   )}
                 </button>
                 <span className="text-[11px] text-muted-foreground">
@@ -719,8 +646,64 @@ function AssistantDashboardPage() {
 
         {/* Right: Chat Stream */}
         <Card
-          className={`${mobileView === 'chat' ? 'flex' : 'hidden lg:flex'} h-[calc(100dvh-14rem)] min-h-[480px] max-h-[680px] min-w-0 flex-col overflow-hidden lg:col-span-8`}
+          className={`${mobileView === 'chat' ? 'flex' : 'hidden lg:flex'} h-full min-h-0 min-w-0 flex-col overflow-hidden lg:col-span-8`}
         >
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/60 px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="h-3.5 w-3.5 text-primary" />
+              <span className="text-xs font-semibold text-foreground">
+                Obrolan dengan {profile?.name ?? 'Surya'}
+              </span>
+            </div>
+            <div className="hidden items-center gap-2 sm:flex">
+              <Button
+                variant={voiceMode ? 'primary' : 'outline'}
+                size="sm"
+                onClick={() => setVoiceMode((v) => !v)}
+              >
+                {voiceMode ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+                {voiceMode ? 'Gemini Voice: ON' : 'Mode Teks'}
+              </Button>
+              {isSpeaking ? (
+                <Button variant="danger" size="sm" onClick={() => geminiVoicePlayer.stop()}>
+                  <Square className="h-3 w-3" />
+                  Stop Suara
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={messages.length === 0}
+                onClick={() => setConfirmClearOpen(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Hapus Chat
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:hidden">
+              {isSpeaking ? (
+                <Button variant="danger" size="sm" onClick={() => geminiVoicePlayer.stop()}>
+                  <Square className="h-3 w-3" />
+                  Stop
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Opsi obrolan"
+                onClick={() => setChatMenuModalOpen(true)}
+              >
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
             {messages.length === 0 && !streamingReply ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
@@ -844,56 +827,55 @@ function AssistantDashboardPage() {
         </Card>
       </div>
 
-      {/* Bottom: Kontrol Cepat Perangkat & Preset */}
-      <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xs font-semibold text-foreground">Kontrol Cepat Perangkat</h2>
-          <Link to="/dashboard/rooms" className="text-[11px] text-primary hover:underline">
-            Kelola →
-          </Link>
+      <FormDialog
+        open={chatMenuModalOpen}
+        onOpenChange={setChatMenuModalOpen}
+        title="Opsi Obrolan"
+        description="Atur mode suara asisten atau hapus riwayat percakapan."
+        widthClassName="max-w-xs"
+      >
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            variant={voiceMode ? 'primary' : 'outline'}
+            className="w-full justify-start"
+            onClick={() => {
+              setVoiceMode((v) => !v);
+              setChatMenuModalOpen(false);
+            }}
+          >
+            {voiceMode ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            {voiceMode ? 'Gemini Voice: ON' : 'Mode Teks'}
+          </Button>
+          {isSpeaking ? (
+            <Button
+              type="button"
+              variant="danger"
+              className="w-full justify-start"
+              onClick={() => {
+                geminiVoicePlayer.stop();
+                setChatMenuModalOpen(false);
+              }}
+            >
+              <Square className="h-4 w-4" />
+              Stop Suara
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full justify-start text-destructive-fg"
+            disabled={messages.length === 0}
+            onClick={() => {
+              setChatMenuModalOpen(false);
+              setConfirmClearOpen(true);
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+            Hapus Chat
+          </Button>
         </div>
-        {devices.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Belum ada perangkat terdaftar.</p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {devices.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => toggleDeviceMutation.mutate(d)}
-                className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-left text-xs transition-colors hover:bg-muted"
-              >
-                <span className="truncate font-medium text-foreground">{d.name}</span>
-                <Badge tone={d.isOn ? 'success' : 'neutral'}>
-                  <Power className="mr-1 h-2.5 w-2.5" />
-                  {d.isOn ? 'ON' : 'OFF'}
-                </Badge>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {presets.length > 0 ? (
-          <div className="mt-3 border-t border-border pt-3">
-            <p className="mb-1.5 text-[11px] font-semibold text-muted-foreground uppercase">
-              Preset Cepat
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {presets.map((p) => (
-                <Button
-                  key={p.id}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => activatePresetMutation.mutate(p.id)}
-                >
-                  <Sparkles className="h-3 w-3 text-primary" />
-                  {p.name}
-                </Button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </Card>
+      </FormDialog>
 
       <ConfirmDialog
         open={confirmClearOpen}

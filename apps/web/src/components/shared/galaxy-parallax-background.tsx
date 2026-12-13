@@ -8,9 +8,18 @@ interface Star {
   baseAlpha: number;
   twinkleSpeed: number;
   twinkleOffset: number;
-  isAccent: boolean;
+  tint: 'white' | 'primary' | 'accent' | 'ice';
+  hasCrossflare: boolean;
   driftX: number;
   driftY: number;
+}
+
+interface DustCluster {
+  x: number;
+  y: number;
+  radius: number;
+  z: number;
+  useAccent: boolean;
 }
 
 interface ShootingStar {
@@ -26,45 +35,89 @@ interface ShootingStar {
 interface GalaxyPalette {
   starPrimary: string;
   starSecondary: string;
+  starAccent: string;
+  starIce: string;
   constellation: string;
+  dustPrimary: string;
+  dustAccent: string;
+  isDark: boolean;
+}
+
+function isDarkModeActive(): boolean {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  const content = meta?.content?.trim();
+  if (content === 'dark') return true;
+  if (content === 'light') return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
 function readGalaxyPalette(): GalaxyPalette {
   const styles = window.getComputedStyle(document.documentElement);
+  const dark = isDarkModeActive();
   return {
     starPrimary:
-      styles.getPropertyValue('--galaxy-star-primary').trim() || 'rgb(148 163 184 / 0.8)',
+      styles.getPropertyValue('--galaxy-star-primary').trim() ||
+      (dark ? 'rgb(248 250 252 / 0.92)' : 'rgb(37 99 235 / 0.72)'),
     starSecondary:
-      styles.getPropertyValue('--galaxy-star-secondary').trim() || 'rgb(96 165 250 / 0.8)',
+      styles.getPropertyValue('--galaxy-star-secondary').trim() ||
+      (dark ? 'rgb(147 197 253 / 0.85)' : 'rgb(99 102 241 / 0.65)'),
+    starAccent: dark ? 'rgb(167 139 250 / 0.88)' : 'rgb(124 58 237 / 0.58)',
+    starIce: dark ? 'rgb(186 230 253 / 0.9)' : 'rgb(56 189 248 / 0.62)',
     constellation:
-      styles.getPropertyValue('--galaxy-constellation').trim() || 'rgb(96 165 250 / 0.25)',
+      styles.getPropertyValue('--galaxy-constellation').trim() ||
+      (dark ? 'rgb(125 211 252 / 0.3)' : 'rgb(59 130 246 / 0.22)'),
+    dustPrimary: dark ? 'rgba(59, 130, 246, 0.085)' : 'rgba(59, 130, 246, 0.09)',
+    dustAccent: dark ? 'rgba(139, 92, 246, 0.085)' : 'rgba(139, 92, 246, 0.08)',
+    isDark: dark,
   };
 }
 
 function createStars(width: number, height: number, count: number): Star[] {
   const stars: Star[] = [];
   for (let i = 0; i < count; i++) {
-    const tier = i % 3;
-    const depth = tier === 0 ? 0.28 : tier === 1 ? 0.6 : 1;
+    const band = i % 10;
+    const depth =
+      band < 5
+        ? 0.2 + Math.random() * 0.22
+        : band < 8
+          ? 0.45 + Math.random() * 0.27
+          : 0.76 + Math.random() * 0.24;
+
+    const roll = Math.random();
+    const tint: Star['tint'] =
+      roll > 0.84 ? 'primary' : roll > 0.68 ? 'accent' : roll > 0.5 ? 'ice' : 'white';
+
     stars.push({
       x: Math.random() * width,
       y: Math.random() * height,
-      radius:
-        tier === 0
-          ? 0.9 + Math.random() * 0.5
-          : tier === 1
-            ? 1.2 + Math.random() * 0.7
-            : 1.6 + Math.random() * 0.9,
+      radius: (0.55 + depth * 1.35) * (Math.random() * 0.4 + 0.8),
       depth,
-      baseAlpha: 0.4 + Math.random() * 0.6,
-      twinkleSpeed: 0.8 + Math.random() * 1.4,
+      baseAlpha: 0.32 + depth * 0.62,
+      twinkleSpeed: 0.9 + Math.random() * 1.5,
       twinkleOffset: Math.random() * Math.PI * 2,
-      isAccent: i % 4 === 0,
-      driftX: (Math.random() - 0.5) * 9 * depth,
-      driftY: (Math.random() - 0.5) * 6 * depth,
+      tint,
+      hasCrossflare: depth > 0.84 && Math.random() > 0.55,
+      driftX: (Math.random() - 0.5) * 8 * depth,
+      driftY: (Math.random() - 0.5) * 5 * depth,
     });
   }
   return stars;
+}
+
+function createDustClusters(width: number, height: number): DustCluster[] {
+  return Array.from({ length: 4 }, (_, i) => ({
+    x: width * (0.16 + i * 0.23),
+    y: height * (0.2 + (i % 2) * 0.46),
+    radius: Math.max(width, height) * (0.22 + (i % 3) * 0.07),
+    z: 0.12 + i * 0.06,
+    useAccent: i % 2 === 1,
+  }));
+}
+
+function readActiveScrollY(): number {
+  const mainScroller = document.querySelector<HTMLElement>('[data-parallax-scroll-root]');
+  const mainScrollTop = mainScroller?.scrollTop ?? 0;
+  return (window.scrollY || 0) + mainScrollTop;
 }
 
 export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground() {
@@ -85,10 +138,15 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     let stars: Star[] = [];
+    let dustClusters: DustCluster[] = [];
     let shootingStar: ShootingStar | null = null;
     let nextShootAtSec = 4;
+
+    let scrollY = readActiveScrollY();
+    let lastScrollY = scrollY;
+    let scrollVelocity = 0;
 
     const pointer = {
       targetX: 0,
@@ -106,15 +164,16 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${String(width)}px`;
       canvas.style.height = `${String(height)}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const starCount = Math.max(55, Math.min(85, Math.floor((width * height) / 18_000)));
+      const starCount = Math.max(70, Math.min(160, Math.floor((width * height) / 11_000)));
       stars = createStars(width, height, starCount);
+      dustClusters = createDustClusters(width, height);
     };
 
     resize();
@@ -138,34 +197,74 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
     let lastTime = window.performance.now();
     let elapsedSec = 0;
 
+    const resolveStarColor = (tint: Star['tint']): string => {
+      switch (tint) {
+        case 'primary':
+          return palette.starSecondary;
+        case 'accent':
+          return palette.starAccent;
+        case 'ice':
+          return palette.starIce;
+        default:
+          return palette.starPrimary;
+      }
+    };
+
     const drawFrame = (dtSec: number) => {
       elapsedSec += dtSec;
 
-      const lerp = 1 - Math.exp(-dtSec * 5.5);
-      const prevX = pointer.currentX;
-      const prevY = pointer.currentY;
+      const nextScrollY = readActiveScrollY();
+      const deltaScroll = nextScrollY - lastScrollY;
+      lastScrollY = nextScrollY;
+      scrollY = nextScrollY;
+      scrollVelocity = prefersReducedMotion ? 0 : scrollVelocity * 0.85 + deltaScroll * 0.15;
+
+      const lerp = 1 - Math.exp(-dtSec * 5.2);
       pointer.currentX += (pointer.targetX - pointer.currentX) * lerp;
       pointer.currentY += (pointer.targetY - pointer.currentY) * lerp;
 
-      if (
-        !prefersReducedMotion &&
-        (Math.abs(pointer.currentX - prevX) > 0.0002 || Math.abs(pointer.currentY - prevY) > 0.0002)
-      ) {
+      if (!prefersReducedMotion) {
         if (nebulaPrimaryRef.current) {
-          nebulaPrimaryRef.current.style.transform = `translate3d(${(-pointer.currentX * 28).toFixed(1)}px, ${(-pointer.currentY * 22).toFixed(1)}px, 0)`;
+          const tx = -pointer.currentX * 26;
+          const ty = -pointer.currentY * 22 - scrollY * 0.14;
+          nebulaPrimaryRef.current.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
         }
         if (nebulaSecondaryRef.current) {
-          nebulaSecondaryRef.current.style.transform = `translate3d(${(pointer.currentX * 36).toFixed(1)}px, ${(pointer.currentY * 28).toFixed(1)}px, 0)`;
+          const tx = pointer.currentX * 32;
+          const ty = pointer.currentY * 26 + scrollY * 0.18;
+          nebulaSecondaryRef.current.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
         }
         if (nebulaTertiaryRef.current) {
-          nebulaTertiaryRef.current.style.transform = `translate3d(${(-pointer.currentX * 18).toFixed(1)}px, ${(pointer.currentY * 18).toFixed(1)}px, 0)`;
+          const tx = -pointer.currentX * 16;
+          const ty = pointer.currentY * 16 - scrollY * 0.09;
+          nebulaTertiaryRef.current.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
         }
       }
 
       ctx.clearRect(0, 0, width, height);
 
+      // 1. Deep-space dust clusters shifting gently with scroll + pointer parallax (MyPorto)
+      for (const cluster of dustClusters) {
+        const span = height + cluster.radius;
+        const rawY = (cluster.y - scrollY * cluster.z * 0.25) % span;
+        const wrappedY = rawY < -cluster.radius * 0.5 ? rawY + span : rawY;
+        const px = cluster.x + pointer.currentX * cluster.z * 30;
+        const dustColor = cluster.useAccent ? palette.dustAccent : palette.dustPrimary;
+
+        const grad = ctx.createRadialGradient(px, wrappedY, 0, px, wrappedY, cluster.radius);
+        grad.addColorStop(0, dustColor);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(px, wrappedY, cluster.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Multi-layer parallax stars + scroll-velocity warp trails + cross-flare
       let nearCount = 0;
       const maxConstellationDistSq = 135 * 135;
+      const warpStretch = Math.min(16, Math.abs(scrollVelocity) * 0.36);
 
       for (let i = 0; i < stars.length; i++) {
         const star = stars[i];
@@ -180,19 +279,48 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
           else if (star.y > height + 16) star.y = -16;
         }
 
-        const px = star.x - pointer.currentX * 32 * star.depth;
-        const py = star.y - pointer.currentY * 26 * star.depth;
+        const rawPx = star.x + pointer.currentX * 36 * star.depth;
+        const rawPy =
+          star.y - scrollY * (0.08 + star.depth * 0.42) + pointer.currentY * 32 * star.depth;
+
+        const px = ((rawPx % width) + width) % width;
+        const py = ((rawPy % height) + height) % height;
 
         const twinkle = prefersReducedMotion
           ? 0.85
-          : 0.55 + 0.45 * Math.sin(elapsedSec * star.twinkleSpeed + star.twinkleOffset);
-        const alpha = star.baseAlpha * twinkle;
+          : 0.58 + 0.42 * Math.sin(elapsedSec * star.twinkleSpeed + star.twinkleOffset);
+        const alpha = Math.min(1, star.baseAlpha * twinkle * (palette.isDark ? 1 : 0.65));
+        const color = resolveStarColor(star.tint);
 
-        ctx.fillStyle = star.isAccent ? palette.starSecondary : palette.starPrimary;
+        if (warpStretch > 1.2 && star.depth > 0.35) {
+          const tail = warpStretch * star.depth;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.lineWidth = Math.max(0.8, star.radius * 1.15);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, py + (scrollVelocity >= 0 ? tail : -tail));
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = color;
         ctx.globalAlpha = alpha;
         ctx.beginPath();
         ctx.arc(px, py, star.radius, 0, Math.PI * 2);
         ctx.fill();
+
+        if (star.hasCrossflare) {
+          const flare = star.radius * 3.6;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = alpha * 0.35;
+          ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          ctx.moveTo(px - flare, py);
+          ctx.lineTo(px + flare, py);
+          ctx.moveTo(px, py - flare);
+          ctx.lineTo(px, py + flare);
+          ctx.stroke();
+        }
 
         if (pointer.active && !prefersReducedMotion && nearCount < nearX.length) {
           const dx = px - pointer.clientX;
@@ -205,10 +333,11 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
         }
       }
 
+      // 3. Interactive Constellation Lines near cursor
       if (pointer.active && !prefersReducedMotion && nearCount > 0) {
         ctx.strokeStyle = palette.constellation;
         ctx.lineWidth = 0.85;
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = 0.48;
         ctx.beginPath();
         for (let i = 0; i < nearCount; i++) {
           const ax = nearX[i] ?? 0;
@@ -230,6 +359,7 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
         ctx.stroke();
       }
 
+      // 4. Periodic Shooting Star / Meteor
       if (!prefersReducedMotion) {
         if (!shootingStar && elapsedSec >= nextShootAtSec) {
           shootingStar = {
@@ -237,9 +367,9 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
             y: height * (0.06 + Math.random() * 0.25),
             vx: 380 + Math.random() * 200,
             vy: 200 + Math.random() * 120,
-            length: 85 + Math.random() * 40,
+            length: 90 + Math.random() * 45,
             life: 0,
-            maxLife: 0.72,
+            maxLife: 0.75,
           };
         }
 
@@ -255,7 +385,7 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
           const tailY = shootingStar.y - (shootingStar.vy / speed) * shootingStar.length;
 
           ctx.strokeStyle = palette.starSecondary;
-          ctx.globalAlpha = fade * 0.7;
+          ctx.globalAlpha = fade * 0.72;
           ctx.lineWidth = 1.6;
           ctx.lineCap = 'round';
           ctx.beginPath();
@@ -343,37 +473,17 @@ export const GalaxyParallaxBackground = memo(function GalaxyParallaxBackground()
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-      style={{
-        background:
-          'radial-gradient(ellipse at 20% 20%, var(--galaxy-bg-mid) 0%, var(--galaxy-bg-start) 52%, var(--galaxy-bg-end) 100%)',
-      }}
+      className="galaxy-stage pointer-events-none fixed inset-0 -z-10 overflow-hidden"
     >
-      <div
-        ref={nebulaPrimaryRef}
-        className="absolute -left-32 -top-32 h-[34rem] w-[34rem] rounded-full will-change-transform sm:h-[46rem] sm:w-[46rem]"
-        style={{
-          background:
-            'radial-gradient(circle, var(--galaxy-nebula-1) 0%, color-mix(in srgb, var(--galaxy-nebula-1) 40%, transparent) 38%, transparent 72%)',
-        }}
-      />
-      <div
-        ref={nebulaSecondaryRef}
-        className="absolute -bottom-40 -right-32 h-[36rem] w-[36rem] rounded-full will-change-transform sm:h-[48rem] sm:w-[48rem]"
-        style={{
-          background:
-            'radial-gradient(circle, var(--galaxy-nebula-2) 0%, color-mix(in srgb, var(--galaxy-nebula-2) 40%, transparent) 38%, transparent 72%)',
-        }}
-      />
-      <div
-        ref={nebulaTertiaryRef}
-        className="absolute left-1/2 top-1/3 h-[28rem] w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full will-change-transform sm:h-[36rem] sm:w-[36rem]"
-        style={{
-          background:
-            'radial-gradient(circle, var(--galaxy-nebula-3) 0%, color-mix(in srgb, var(--galaxy-nebula-3) 35%, transparent) 36%, transparent 70%)',
-        }}
-      />
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <div className="galaxy-base-gradient" />
+
+      <div ref={nebulaPrimaryRef} className="galaxy-nebula galaxy-nebula--primary" />
+      <div ref={nebulaSecondaryRef} className="galaxy-nebula galaxy-nebula--accent" />
+      <div ref={nebulaTertiaryRef} className="galaxy-nebula galaxy-nebula--deep" />
+
+      <div className="galaxy-grid-mesh" />
+      <canvas ref={canvasRef} className="galaxy-canvas" />
+      <div className="galaxy-vignette" />
     </div>
   );
 });

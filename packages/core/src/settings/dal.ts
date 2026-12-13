@@ -18,6 +18,7 @@ export async function upsertUserSettings(
     avatarMode: string;
     customAvatarData: unknown | null;
     voiceSettings: unknown | null;
+    uiThemeStyle: string;
   }>,
   tx?: DbTransaction,
 ) {

@@ -34,6 +34,7 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
+import { applyCosmicSpotlight } from '@/lib/theme';
 import WledColorWheel from './WledColorWheel';
 import WledStripPreview from './WledStripPreview';
 
@@ -140,7 +141,10 @@ export function WledDeviceCard({
   }
 
   return (
-    <article className="relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-3xl border border-white/10 bg-slate-900/90 p-4 shadow-xl shadow-black/40 sm:p-5">
+    <article
+      onPointerMove={(e) => applyCosmicSpotlight(e.currentTarget, e.clientX, e.clientY)}
+      className="cosmic-card relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-5"
+    >
       {/* Pendar ambien halus di sudut atas sesuai warna aktif */}
       <div
         aria-hidden="true"
@@ -155,21 +159,21 @@ export function WledDeviceCard({
       <header className="relative flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <span
-            className="h-9 w-9 shrink-0 rounded-2xl border border-white/15 transition-all duration-300"
+            className="h-9 w-9 shrink-0 rounded-2xl border border-border transition-all duration-300"
             style={{
-              backgroundColor: st.isOn ? st.colorHex : '#1e293b',
+              backgroundColor: st.isOn ? st.colorHex : 'var(--muted)',
               boxShadow: st.isOn ? `0 0 18px ${st.colorHex}77` : 'none',
             }}
             aria-hidden="true"
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-sm font-semibold text-white">{device.name}</h3>
+              <h3 className="truncate text-sm font-semibold text-foreground">{device.name}</h3>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                   online
-                    ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                    : 'bg-slate-800/90 text-slate-400 ring-1 ring-white/5'
+                    ? 'bg-emerald-500/15 [color:light-dark(#047857,#6ee7b7)] ring-1 ring-emerald-500/30'
+                    : 'bg-muted text-muted-foreground ring-1 ring-border'
                 }`}
               >
                 {online ? (
@@ -180,7 +184,7 @@ export function WledDeviceCard({
                 {online ? 'Online' : 'Offline'}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
               {roomName} • {device.ledCount} LED • {formatWledGpioLabel(device.gpioPin)}
             </p>
           </div>
@@ -194,8 +198,8 @@ export function WledDeviceCard({
             aria-label={`Pengaturan token & URL untuk ${device.name}`}
             className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border transition ${
               setupOpen
-                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
-                : 'border-white/10 bg-slate-950/60 text-slate-400 hover:text-white'
+                ? 'border-emerald-500/50 bg-emerald-500/15 [color:light-dark(#047857,#6ee7b7)]'
+                : 'border-border bg-muted/60 text-muted-foreground hover:text-foreground'
             }`}
           >
             <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
@@ -204,7 +208,7 @@ export function WledDeviceCard({
             type="button"
             onClick={onEditDevice}
             aria-label={`Edit ${device.name}`}
-            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-white/10 bg-slate-950/60 text-slate-400 transition hover:text-white"
+            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-border bg-muted/60 text-muted-foreground transition hover:text-foreground"
           >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -212,7 +216,7 @@ export function WledDeviceCard({
             type="button"
             onClick={onDeleteDevice}
             aria-label={`Hapus ${device.name}`}
-            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-white/10 bg-slate-950/60 text-slate-400 transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300"
+            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-border bg-muted/60 text-muted-foreground transition hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-destructive-fg"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -233,7 +237,7 @@ export function WledDeviceCard({
       <div
         role="tablist"
         aria-label={`Mode kontrol ${device.name}`}
-        className="mx-auto grid w-full max-w-[310px] grid-cols-3 rounded-full bg-slate-950/90 p-1 ring-1 ring-white/10"
+        className="mx-auto grid w-full max-w-[310px] grid-cols-3 rounded-full bg-muted p-1 ring-1 ring-border"
       >
         {CARD_TABS.map((tab, idx) => {
           const selected = activeTab === tab.id;
@@ -252,8 +256,8 @@ export function WledDeviceCard({
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={`min-h-[36px] rounded-full px-3 py-1.5 text-xs transition ${
                 selected
-                  ? 'bg-white font-semibold text-slate-950 shadow-sm ring-1 ring-white'
-                  : 'font-medium text-slate-300 hover:text-white'
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'font-medium text-muted-foreground hover:text-foreground'
               }`}
             >
               {tab.label}
@@ -285,9 +289,9 @@ export function WledDeviceCard({
             }
           />
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-slate-950/80 px-2.5 py-1 text-slate-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/70 px-2.5 py-1 text-foreground">
               <span
-                className="h-2.5 w-2.5 rounded-full"
+                className="h-2.5 w-2.5 rounded-full border border-border"
                 style={{ backgroundColor: st.colorHex }}
                 aria-hidden="true"
               />
@@ -296,9 +300,9 @@ export function WledDeviceCard({
             <button
               type="button"
               onClick={() => setActiveTab('scale')}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-slate-950/80 px-2.5 py-1 text-slate-300 transition hover:border-white/25 hover:text-white"
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/70 px-2.5 py-1 text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
             >
-              <ActiveEffectIcon className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+              <ActiveEffectIcon className="h-3 w-3 text-emerald-500" aria-hidden="true" />
               <span>{activeEffectMeta.shortLabel}</span>
             </button>
           </div>
@@ -307,10 +311,10 @@ export function WledDeviceCard({
         {/* Luminosity Slider */}
         <div className="space-y-1 px-1">
           <div className="flex items-center justify-between text-xs">
-            <label htmlFor={wheelSliderId} className="font-medium text-slate-200">
+            <label htmlFor={wheelSliderId} className="font-medium text-foreground">
               Luminosity
             </label>
-            <span className="font-semibold tabular-nums text-white">
+            <span className="font-semibold tabular-nums text-foreground">
               {Math.max(1, briPercent)}%
             </span>
           </div>
@@ -340,9 +344,9 @@ export function WledDeviceCard({
           <button
             type="button"
             onClick={() => setActiveTab('scale')}
-            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full border border-white/10 bg-slate-950/75 px-3 text-xs font-medium text-slate-200 transition hover:border-white/25 hover:text-white"
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-muted/70 px-3 text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-muted"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <SlidersHorizontal className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
             <span>Efek</span>
           </button>
 
@@ -366,7 +370,7 @@ export function WledDeviceCard({
           >
             <span
               className={`flex h-full w-full items-center justify-center rounded-full transition-colors ${
-                st.isOn ? 'bg-slate-950 text-white' : 'bg-slate-900 text-slate-400'
+                st.isOn ? 'bg-card text-foreground' : 'bg-muted text-muted-foreground'
               }`}
             >
               <Power className="h-5 w-5" aria-hidden="true" />
@@ -376,9 +380,9 @@ export function WledDeviceCard({
           <button
             type="button"
             onClick={onSavePresetFromDevice}
-            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full border border-white/10 bg-slate-950/75 px-3 text-xs font-medium text-slate-200 transition hover:border-white/25 hover:text-white"
+            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-muted/70 px-3 text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-muted"
           >
-            <Bookmark className="h-3.5 w-3.5 text-violet-400" aria-hidden="true" />
+            <Bookmark className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
             <span>+ Preset</span>
           </button>
         </div>
@@ -392,7 +396,7 @@ export function WledDeviceCard({
         className="space-y-4"
       >
         <div className="space-y-2">
-          <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+          <span className="block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Pilih Efek Animasi
           </span>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -414,18 +418,20 @@ export function WledDeviceCard({
                   }
                   className={`flex min-h-[44px] flex-col items-start justify-center rounded-2xl border px-3 py-2 text-left transition ${
                     active
-                      ? 'border-emerald-400/70 bg-emerald-500/15 text-white shadow-sm'
-                      : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/25 hover:text-white'
+                      ? 'border-emerald-500/70 bg-emerald-500/15 text-foreground shadow-sm'
+                      : 'border-border bg-muted/50 text-muted-foreground hover:border-primary/40 hover:text-foreground'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-1">
                     <Icon
-                      className={`h-3.5 w-3.5 ${active ? 'text-emerald-300' : 'text-slate-400'}`}
+                      className={`h-3.5 w-3.5 ${
+                        active ? '[color:light-dark(#047857,#6ee7b7)]' : 'text-muted-foreground'
+                      }`}
                       aria-hidden="true"
                     />
                     {active && (
                       <span
-                        className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                        className="h-1.5 w-1.5 rounded-full bg-emerald-500"
                         aria-hidden="true"
                       />
                     )}
@@ -440,13 +446,15 @@ export function WledDeviceCard({
         </div>
 
         {/* Slider Kecepatan, Kemulusan Gradien & Luminosity */}
-        <div className="grid gap-3 rounded-2xl border border-white/10 bg-slate-950/60 p-3.5">
+        <div className="grid gap-3 rounded-2xl border border-border bg-muted/40 p-3.5">
           <div>
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor={scaleSpdSliderId} className="font-medium text-slate-200">
+              <label htmlFor={scaleSpdSliderId} className="font-medium text-foreground">
                 Kecepatan Efek
               </label>
-              <span className="font-semibold tabular-nums text-sky-300">{spdPercent}%</span>
+              <span className="font-semibold tabular-nums [color:light-dark(#0369a1,#7dd3fc)]">
+                {spdPercent}%
+              </span>
             </div>
             <input
               id={scaleSpdSliderId}
@@ -471,10 +479,12 @@ export function WledDeviceCard({
 
           <div>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <label htmlFor={scaleSmoothSliderId} className="font-medium text-slate-200">
+              <label htmlFor={scaleSmoothSliderId} className="font-medium text-foreground">
                 Kemulusan Gradien
               </label>
-              <span className="font-semibold tabular-nums text-emerald-300">{smoothPercent}%</span>
+              <span className="font-semibold tabular-nums [color:light-dark(#047857,#6ee7b7)]">
+                {smoothPercent}%
+              </span>
             </div>
             <input
               id={scaleSmoothSliderId}
@@ -499,10 +509,10 @@ export function WledDeviceCard({
 
           <div>
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor={scaleBriSliderId} className="font-medium text-slate-200">
+              <label htmlFor={scaleBriSliderId} className="font-medium text-foreground">
                 Luminosity (Kecerahan)
               </label>
-              <span className="font-semibold tabular-nums text-white">
+              <span className="font-semibold tabular-nums text-foreground">
                 {Math.max(1, briPercent)}%
               </span>
             </div>
@@ -529,12 +539,12 @@ export function WledDeviceCard({
         </div>
 
         {/* Warna Cepat + Color Picker OS */}
-        <div className="space-y-2 rounded-2xl border border-white/10 bg-slate-950/60 p-3.5">
+        <div className="space-y-2 rounded-2xl border border-border bg-muted/40 p-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               Warna Cepat
             </span>
-            <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-white/30">
+            <label className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground hover:border-primary/40">
               <input
                 type="color"
                 value={st.colorHex}
@@ -579,8 +589,8 @@ export function WledDeviceCard({
                   }
                   className={`relative h-8 w-8 rounded-full border-2 transition-transform active:scale-95 ${
                     active
-                      ? 'scale-110 border-white ring-2 ring-white/40'
-                      : 'border-white/15 hover:scale-105'
+                      ? 'scale-110 border-foreground ring-2 ring-primary/40'
+                      : 'border-border hover:scale-105'
                   }`}
                   style={{ backgroundColor: swatch.hex }}
                 />
@@ -598,13 +608,13 @@ export function WledDeviceCard({
         className="space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-slate-300">
+          <span className="text-xs font-medium text-muted-foreground">
             Preset Tersimpan ({unitPresets.length})
           </span>
           <button
             type="button"
             onClick={onSavePresetFromDevice}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-violet-500/20 px-3 py-1 text-xs font-semibold text-violet-200 ring-1 ring-violet-500/35 transition hover:bg-violet-500/30"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-violet-500/15 px-3 py-1 text-xs font-semibold [color:light-dark(#6d28d9,#ddd6fe)] ring-1 ring-violet-500/35 transition hover:bg-violet-500/25"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Simpan Kondisi Ini
@@ -612,9 +622,9 @@ export function WledDeviceCard({
         </div>
 
         {unitPresets.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-slate-950/50 p-6 text-center">
-            <Bookmark className="mx-auto h-7 w-7 text-slate-600" aria-hidden="true" />
-            <p className="mt-2 text-xs text-slate-400">
+          <div className="rounded-2xl border border-dashed border-border bg-muted/40 p-6 text-center">
+            <Bookmark className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-2 text-xs text-muted-foreground">
               Belum ada preset untuk unit ini. Atur warna di tab Wheel lalu simpan preset.
             </p>
           </div>
@@ -632,8 +642,8 @@ export function WledDeviceCard({
                   key={preset.id}
                   className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 transition ${
                     isActive
-                      ? 'border-emerald-400/70 bg-emerald-500/15'
-                      : 'border-white/10 bg-slate-950/60 hover:border-white/25'
+                      ? 'border-emerald-500/70 bg-emerald-500/15'
+                      : 'border-border bg-muted/40 hover:border-primary/40'
                   }`}
                 >
                   <button
@@ -642,7 +652,7 @@ export function WledDeviceCard({
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
                     <span
-                      className="h-7 w-7 shrink-0 rounded-full border border-white/20"
+                      className="h-7 w-7 shrink-0 rounded-full border border-border"
                       style={{
                         backgroundColor: preset.colorHex,
                         boxShadow: `0 0 10px ${preset.colorHex}66`,
@@ -650,8 +660,10 @@ export function WledDeviceCard({
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-white">{preset.name}</p>
-                      <p className="truncate text-[10px] text-slate-400">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {preset.name}
+                      </p>
+                      <p className="truncate text-[10px] text-muted-foreground">
                         {fxShort} • {pBri}%
                       </p>
                     </div>
@@ -661,7 +673,7 @@ export function WledDeviceCard({
                       type="button"
                       onClick={() => onEditPreset(preset)}
                       aria-label={`Edit preset ${preset.name}`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                       <Pencil className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -669,7 +681,7 @@ export function WledDeviceCard({
                       type="button"
                       onClick={() => onDeletePreset(preset)}
                       aria-label={`Hapus preset ${preset.name}`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-rose-500/20 hover:text-destructive-fg"
                     >
                       <Trash2 className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -683,17 +695,17 @@ export function WledDeviceCard({
 
       {/* Drawer Lipat Setup & Token NodeMCU (Agar Tampilan Utama Tetap Bersih) */}
       {setupOpen && (
-        <div className="space-y-2 rounded-2xl border border-white/10 bg-slate-950/80 p-3 text-xs">
+        <div className="space-y-2 rounded-2xl border border-border bg-muted/50 p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
-              <ChevronDown className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+              <ChevronDown className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
               Kredensial Pairing NodeMCU
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onCopyToken}
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium [color:light-dark(#047857,#6ee7b7)] hover:bg-emerald-500/25"
               >
                 {isCopied ? (
                   <>
@@ -712,7 +724,7 @@ export function WledDeviceCard({
                 onClick={onRegenerateToken}
                 disabled={isRegeneratingToken}
                 title="Buat ulang API Token"
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${isRegeneratingToken ? 'animate-spin' : ''}`}
@@ -722,17 +734,19 @@ export function WledDeviceCard({
               </button>
             </div>
           </div>
-          <code className="block truncate rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-300">
+          <code className="block truncate rounded-lg border border-border bg-background px-2.5 py-1.5 text-[11px] text-foreground">
             {device.apiToken}
           </code>
-          <p className="truncate text-[10px] text-slate-400">
+          <p className="truncate text-[10px] text-muted-foreground">
             URL Sync: <code>{syncEndpointUrl}</code>
           </p>
           {device.aliases && (
-            <p className="truncate text-[10px] text-slate-400">Alias Suara AI: {device.aliases}</p>
+            <p className="truncate text-[10px] text-muted-foreground">
+              Alias Suara AI: {device.aliases}
+            </p>
           )}
           {isLocalhost && (
-            <p className="text-[10px] leading-snug text-amber-300/90">
+            <p className="text-[10px] leading-snug [color:light-dark(#b45309,#fcd34d)]">
               Catatan: NodeMCU tidak bisa memanggil <code>localhost</code>. Gunakan IP LAN PC (misal{' '}
               <code>http://192.168.0.x:3000/api/iot/led-sync</code>) atau URL produksi saat mengisi
               Captive Portal.

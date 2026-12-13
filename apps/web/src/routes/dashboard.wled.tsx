@@ -436,7 +436,7 @@ function WledPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
           {wleds.map((dev) => {
             const st = getState(dev);
             const roomName = dev.roomId
@@ -474,8 +474,11 @@ function WledPage() {
 
       {/* Tips AI Kreatif */}
       {wleds.length > 0 ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-3.5 text-xs text-violet-100">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-300" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-3.5 text-xs text-foreground">
+          <Sparkles
+            className="mt-0.5 h-4 w-4 shrink-0 [color:light-dark(#7c3aed,#c4b5fd)]"
+            aria-hidden="true"
+          />
           <p className="leading-relaxed">
             <strong>Kontrol AI Kreatif:</strong> Coba chat atau bicara ke Asisten seperti{' '}
             <em>&quot;Ubah WLED jadi ungu redup&quot;</em>,{' '}
@@ -502,7 +505,7 @@ function WledPage() {
           className="space-y-3"
         >
           {deviceError ? (
-            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-destructive-fg">
               {deviceError}
             </p>
           ) : null}
@@ -604,7 +607,7 @@ function WledPage() {
           className="space-y-3"
         >
           {presetError ? (
-            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-destructive-fg">
               {presetError}
             </p>
           ) : null}

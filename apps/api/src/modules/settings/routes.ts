@@ -3,6 +3,7 @@ import {
   addApiKeySchema,
   patchApiKeySchema,
   updateAssistantProfileSchema,
+  updateThemeSettingsSchema,
   updateVoiceSettingsSchema,
 } from '@repo/contracts';
 import {
@@ -11,9 +12,11 @@ import {
   getApiKeysSummary,
   getAssistantProfile,
   getQuotaReport,
+  getUiThemeSettings,
   getVoiceSettings,
   patchUserApiKey,
   updateAssistantProfile,
+  updateUiThemeSettings,
   updateVoiceSettings,
 } from '@repo/core';
 import { requireAuth, type AppEnv } from '../../middleware/auth.js';
@@ -75,4 +78,16 @@ settingsRoutes.put('/voice', async (c) => {
 settingsRoutes.get('/quota', async (c) => {
   const report = await getQuotaReport(c.get('user').id);
   return c.json(report);
+});
+
+settingsRoutes.get('/theme', async (c) => {
+  const settings = await getUiThemeSettings(c.get('user').id);
+  return c.json({ settings });
+});
+
+settingsRoutes.put('/theme', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const input = updateThemeSettingsSchema.parse(body);
+  const settings = await updateUiThemeSettings(c.get('user').id, input);
+  return c.json({ settings });
 });

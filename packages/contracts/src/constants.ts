@@ -299,6 +299,13 @@ export function getDefaultVoiceSettings(gender: AssistantGender): VoiceSettings 
     : { geminiVoice: 'Puck', pitch: 4, rate: 4, warmEq: true };
 }
 
+export const UI_THEME_STYLES = ['solid', 'glassmorph'] as const;
+export type UiThemeStyle = (typeof UI_THEME_STYLES)[number];
+
+export interface UiThemeSettings {
+  readonly style: UiThemeStyle;
+}
+
 export interface WledEffectOption {
   readonly id: WledEffect;
   readonly label: string;
