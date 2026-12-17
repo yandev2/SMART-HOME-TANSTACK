@@ -1,0 +1,201 @@
+name: Deploy Home VPS Staging (Tailscale Atomic Release)
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Operation to execute on home VPS (staging)'
+        required: true
+        default: 'deploy'
+        type: choice
+        options:
+          - deploy
+          - rollback
+      rollback_release:
+        description: 'Optional target release folder name (leave empty for immediate previous release)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: deploy-home-vps-staging
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build on GitHub & Atomic Deploy to Home VPS
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    if: github.event_name == 'push' || inputs.action == 'deploy'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify formatting
+        run: pnpm format:check
+
+      - name: Build production bundles
+        run: pnpm build
+        env:
+          NODE_ENV: production
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
+          VITE_APP_NAME: ${{ vars.VITE_APP_NAME || 'Surya Home AI' }}
+
+      - name: Typecheck & lint all workspaces
+        run: |
+          pnpm typecheck
+          pnpm lint
+
+      - name: Run unit & contract tests
+        run: pnpm test
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/smart_home_test
+          AUTH_SECRET: ci-test-auth-secret-minimum-32-characters-long
+          APP_ENCRYPTION_KEY: ci-test-encryption-key-minimum-32-characters
+
+      - name: Package lean production release tarball
+        id: pack
+        run: |
+          RELEASE_NAME="$(date -u +%Y%m%d_%H%M%S)_${GITHUB_SHA::7}"
+          echo "release_name=${RELEASE_NAME}" >> "$GITHUB_OUTPUT"
+          tar -czf /tmp/smart-home-release.tar.gz \
+            package.json \
+            pnpm-workspace.yaml \
+            pnpm-lock.yaml \
+            deploy \
+            packages/contracts/package.json packages/contracts/dist \
+            packages/env/package.json packages/env/dist \
+            packages/logger/package.json packages/logger/dist \
+            packages/storage/package.json packages/storage/dist \
+            packages/db/package.json packages/db/dist packages/db/drizzle \
+            packages/core/package.json packages/core/dist \
+            apps/api/package.json apps/api/dist \
+            apps/web/package.json apps/web/dist apps/web/server.mjs \
+            apps/worker/package.json apps/worker/dist
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          VPS_HOST="${{ secrets.VPS_HOST }}"
+          VPS_PORT="${{ secrets.VPS_PORT || '22' }}"
+          if command -v tailscale >/dev/null 2>&1; then
+            tailscale ping --timeout=5s --c=1 "${VPS_HOST}" || true
+          fi
+          for attempt in 1 2 3 4 5 6; do
+            echo "ssh-keyscan attempt ${attempt}/6..."
+            if ssh-keyscan -T 15 -p "${VPS_PORT}" -H "${VPS_HOST}" > ~/.ssh/known_hosts.tmp && [ -s ~/.ssh/known_hosts.tmp ]; then
+              cat ~/.ssh/known_hosts.tmp >> ~/.ssh/known_hosts
+              rm -f ~/.ssh/known_hosts.tmp
+              break
+            fi
+            rm -f ~/.ssh/known_hosts.tmp
+            if [ "${attempt}" -eq 6 ]; then
+              echo "ERROR: ssh-keyscan failed after 6 attempts. Check if Home VPS & Tailscale are online and SSH port is open."
+              exit 1
+            fi
+            sleep 5
+          done
+
+      - name: Upload release tarball & deploy script to Home VPS
+        run: |
+          REMOTE="${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          SSH_PORT="${{ secrets.VPS_PORT || '22' }}"
+          scp -o ConnectTimeout=20 -o ServerAliveInterval=15 -i ~/.ssh/deploy_key -P "${SSH_PORT}" \
+            /tmp/smart-home-release.tar.gz \
+            deploy/scripts/deploy-release.sh \
+            "${REMOTE}:/tmp/"
+
+      - name: Execute atomic release switch on Home VPS
+        run: |
+          REMOTE="${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          SSH_PORT="${{ secrets.VPS_PORT || '22' }}"
+          DEPLOY_PATH="${{ vars.DEPLOY_PATH || '/var/www/smart-home-ai' }}"
+          PROCESS_MANAGER="${{ vars.PROCESS_MANAGER || 'pm2' }}"
+          WEB_PORT="${{ vars.WEB_PORT || '3100' }}"
+          API_PORT="${{ vars.API_PORT || '4100' }}"
+          ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -i ~/.ssh/deploy_key -p "${SSH_PORT}" "${REMOTE}" \
+            "DEPLOY_PATH='${DEPLOY_PATH}' RELEASE_NAME='${{ steps.pack.outputs.release_name }}' TARBALL_PATH='/tmp/smart-home-release.tar.gz' PROCESS_MANAGER='${PROCESS_MANAGER}' WEB_PORT='${WEB_PORT}' API_PORT='${API_PORT}' KEEP_RELEASES='5' bash /tmp/deploy-release.sh && rm -f /tmp/deploy-release.sh"
+
+  rollback-home-vps:
+    name: Instant Atomic Rollback on Home VPS
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Configure SSH key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          VPS_HOST="${{ secrets.VPS_HOST }}"
+          VPS_PORT="${{ secrets.VPS_PORT || '22' }}"
+          if command -v tailscale >/dev/null 2>&1; then
+            tailscale ping --timeout=5s --c=1 "${VPS_HOST}" || true
+          fi
+          for attempt in 1 2 3 4 5 6; do
+            echo "ssh-keyscan attempt ${attempt}/6..."
+            if ssh-keyscan -T 15 -p "${VPS_PORT}" -H "${VPS_HOST}" > ~/.ssh/known_hosts.tmp && [ -s ~/.ssh/known_hosts.tmp ]; then
+              cat ~/.ssh/known_hosts.tmp >> ~/.ssh/known_hosts
+              rm -f ~/.ssh/known_hosts.tmp
+              break
+            fi
+            rm -f ~/.ssh/known_hosts.tmp
+            if [ "${attempt}" -eq 6 ]; then
+              echo "ERROR: ssh-keyscan failed after 6 attempts."
+              exit 1
+            fi
+            sleep 5
+          done
+
+      - name: Execute atomic rollback on Home VPS
+        run: |
+          REMOTE="${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          SSH_PORT="${{ secrets.VPS_PORT || '22' }}"
+          DEPLOY_PATH="${{ vars.DEPLOY_PATH || '/var/www/smart-home-ai' }}"
+          PROCESS_MANAGER="${{ vars.PROCESS_MANAGER || 'pm2' }}"
+          TARGET="${{ inputs.rollback_release }}"
+          scp -o ConnectTimeout=20 -o ServerAliveInterval=15 -i ~/.ssh/deploy_key -P "${SSH_PORT}" \
+            deploy/scripts/rollback.sh "${REMOTE}:/tmp/rollback.sh"
+          ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -i ~/.ssh/deploy_key -p "${SSH_PORT}" "${REMOTE}" \
+            "bash /tmp/rollback.sh '${DEPLOY_PATH}' '${TARGET}' '${PROCESS_MANAGER}' && rm -f /tmp/rollback.sh"
+
