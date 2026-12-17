@@ -198,4 +198,3 @@ jobs:
             deploy/scripts/rollback.sh "${REMOTE}:/tmp/rollback.sh"
           ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -i ~/.ssh/deploy_key -p "${SSH_PORT}" "${REMOTE}" \
             "bash /tmp/rollback.sh '${DEPLOY_PATH}' '${TARGET}' '${PROCESS_MANAGER}' && rm -f /tmp/rollback.sh"
-
